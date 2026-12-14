@@ -131,6 +131,21 @@ jobs:
             DEVELOPMENT_TEAM="${{ secrets.APPLE_TEAM_ID }}" \
             ENABLE_HARDENED_RUNTIME=YES
 
+      ## Only the Release configuration is the production identity; Debug builds
+      ## "ClipDiary Dev" (own bundle id, no Sparkle feed). Refuse to ship
+      ## anything else: it would install beside ClipDiary instead of updating
+      ## it, and never update itself. See CLAUDE.md, "Development vs.
+      ## production builds".
+      - name: Check the archive is the production build
+        if: steps.check.outputs.exists == 'false'
+        run: |
+          set -euo pipefail
+          info="$RUNNER_TEMP/ClipDiary.xcarchive/Products/Applications/ClipDiary.app/Contents/Info.plist"
+          test "$(plutil -extract CFBundleIdentifier raw "$info")" = "amarcu.ClipDiary"
+          test "$(plutil -extract ClipDiaryEnvironment raw "$info")" = "production"
+          test "$(plutil -extract SUFeedURL raw "$info")" = "https://clipdiary.app/appcast.xml"
+          echo "Production identity confirmed."
+
       ## Xcode signs the app and the framework, but leaves the helper binaries
       ## nested inside Sparkle.framework carrying the ad-hoc signatures they
       ## ship with -- which notarization rejects. See the script for detail.

@@ -16,13 +16,26 @@ Deliberate improvements over 1SE:
 
 - `ClipDiaryApp.swift` — app entry, injects `LibraryStore` as environment
   object. Owns the Sparkle updater (`SPUStandardUpdaterController`, started at
-  launch) and the app-menu "Check for Updates…" item — see "Distribution /
-  auto-updates" below. File-menu commands (replacing `.newItem`): New Project… (⌘N), Open
+  launch) and the app-menu "Check for Updates…" item — **production builds
+  only** (`AppEnvironment.updatesEnabled`); see "Distribution / auto-updates"
+  and "Development vs. production builds" below. File-menu commands (replacing `.newItem`): New Project… (⌘N), Open
   Project… (⇧⌘O — plain O is the trim editor's Set Out key), Open Recent ▸ submenu
   + Clear Menu. Declares the windows: the main calendar, plus value-keyed
   WindowGroups for Preview (`PreviewRequest`), the day window (`ReviewRequest`),
   and the **Soundtrack** timeline (`SoundtrackRequest`), and id-keyed Cards /
   Keyboard Shortcuts windows.
+- `AppEnvironment.swift` — which build is running: `production` (Release →
+  **ClipDiary**) or `development` (Debug → **ClipDiary Dev**), read from the
+  `ClipDiaryEnvironment` Info.plist key (set by the `CLIPDIARY_ENVIRONMENT`
+  build setting; missing/unknown fails safe to development). The one home of
+  environment-specific behaviour — app name, `updatesEnabled`, the main
+  window's "— Dev" title marker, the Dev projects folder
+  (`~/Movies/ClipDiary-Dev/`) the New/Open panels start in, and the
+  **project-location guard** (`needsConfirmation(toUse:)`/`confirmUse`): in
+  ClipDiary Dev, creating, opening (launch restore and Open Recent included)
+  or copying a clip into a project outside that folder asks first, Cancel by
+  default. Production never asks. Also `isRunningTests` (the store opens no
+  project in a test host). Avoid `#if DEBUG` elsewhere; add a property here.
 - `Models.swift` — `Clip` struct (id, fileName, date, inSeconds, outSeconds,
   durationSeconds, createdAt, kind, crop, cardID, sourcePath, sourceHash,
   sourceBytes, audio, musicLevel) + date/time helpers. (`id` is a random `UUID`, not a content
@@ -456,7 +469,10 @@ Deliberate improvements over 1SE:
 - Keep it simple — this is a personal tool, not a product. Prefer fewer
   features that work over configurability.
 - After any change, build with `xcodebuild -scheme ClipDiary build` and fix
-  errors before finishing.
+  errors before finishing. That builds **Debug = ClipDiary Dev**; unit tests
+  (`ClipDiaryTests/`, hosted in the Debug app) run with `xcodebuild -scheme
+  ClipDiary test`, and `Tools/check_environments.sh` builds both
+  configurations, checks each one's identity, then runs the tests.
 
 ## Versioning
 
@@ -544,6 +560,83 @@ they render from the card document under `Cards/<id>/`, so backing up the
 is a disposable cache** (not needed for backup) — it regenerates from the
 media/card data on demand if missing.
 
+## Development vs. production builds
+
+The two build configurations are two separate apps that install and run side
+by side, so the published app can be used day-to-day on the same Mac it's
+developed on:
+
+| | Release | Debug |
+|---|---|---|
+| App (`PRODUCT_NAME`) | ClipDiary | ClipDiary Dev |
+| Bundle id | `amarcu.ClipDiary` (unchanged) | `amarcu.ClipDiary.debug` |
+| `CLIPDIARY_ENVIRONMENT` | `production` | `development` |
+| Icon | `AppIcon` | `AppIcon-Dev` (teal + "DEV" ribbon) |
+| Sparkle | on; feed `https://clipdiary.app/appcast.xml` | never started; no feed, no menu item |
+| Projects folder (convention) | wherever the user put them | `~/Movies/ClipDiary-Dev/` |
+| App state | `~/Library/Containers/amarcu.ClipDiary/` | `~/Library/Containers/amarcu.ClipDiary.debug/` |
+
+Everything is per-configuration **build settings** on the app target
+(`PRODUCT_NAME`, `PRODUCT_BUNDLE_IDENTIFIER`, `ASSETCATALOG_COMPILER_APPICON_NAME`,
+`CLIPDIARY_ENVIRONMENT`, `CLIPDIARY_SPARKLE_FEED_URL`); `PRODUCT_MODULE_NAME`
+is pinned to `ClipDiary` in both so the Swift module (and `@testable import
+ClipDiary`) doesn't change with the app name. Swift code reads the environment
+only through `AppEnvironment`. Switching between them is just Xcode's scheme
+action: Run/Test use Debug, Archive/Profile use Release — nothing to edit.
+
+**Why that's enough to isolate state.** The app is sandboxed, and the sandbox
+keys every per-app store off the bundle id: UserDefaults (last project,
+recents, copy targets, view prefs), Application Support, Caches, `tmp/`
+(export/import scratch files), saved window state, Sparkle's own state, and
+the security-scoped bookmarks (which only resolve for the app that made
+them) all live in that build's own container. The Sparkle XPC mach-lookup
+names derive from the bundle id too (`$(PRODUCT_BUNDLE_IDENTIFIER)-spks/-spki`).
+There is no keychain use, logging subsystem, URL scheme, notification, login
+item, global hotkey, background service or screen-recording/TCC permission
+in the app, so nothing else is shared; macOS's one-instance-per-bundle-id
+rule lets one copy of each run at once. Debug still links Sparkle and keeps
+the (harmless) mach-lookup entitlements — it just never creates an updater.
+
+**What isn't automatic: project folders.** Projects live wherever the user
+picks, so both apps *could* open the same folder (and its `clips.json` would
+be last-writer-wins). ClipDiary Dev therefore treats `~/Movies/ClipDiary-Dev/`
+as its home: its panels start there, and anything outside it gets a warning
+alert (Cancel is the default) before it is created, opened — the launch
+restore and Open Recent re-ask every time — or copied into. To try something
+against real data, copy a project into that folder first. The sandbox can't
+create the folder itself (no `~/Movies` entitlement, deliberately): make it
+once with `mkdir -p ~/Movies/ClipDiary-Dev`, or with New Folder in the panel.
+Release is unchanged — no folder convention is imposed on existing projects,
+and no production data was moved.
+
+**Resetting dev state** never touches production — each line only names the
+Debug build's identifiers:
+
+```bash
+osascript -e 'quit app "ClipDiary Dev"'
+defaults delete amarcu.ClipDiary.debug          # or: rm -rf ~/Library/Containers/amarcu.ClipDiary.debug
+rm -rf ~/Movies/ClipDiary-Dev/<project>        # dev projects
+```
+
+**Recommended workflow.** Install the published `ClipDiary.dmg` into
+`/Applications/ClipDiary.app` and let Sparkle keep it current, like any user.
+Develop with Xcode's Run (⌘R) or `xcodebuild -scheme ClipDiary build`, which
+produce **ClipDiary Dev** in DerivedData — never copy that into `/Applications`
+over ClipDiary (it wouldn't replace it anyway: different name and bundle id).
+Avoid installing a locally archived Release build over the Sparkle-managed
+one: it's ad-hoc signed and the same version as (or older than) the feed,
+which confuses what's installed. Releases come only from the workflow below,
+which also refuses to ship an archive whose bundle id/environment/feed isn't
+the production one. Before a PR, `Tools/check_environments.sh` verifies both
+identities and runs the tests.
+
+**Manual checks** (not automatable here): with ClipDiary running from
+`/Applications`, Run ClipDiary Dev from Xcode — both show in the Dock with
+different icons, the menu bar reads "ClipDiary Dev", Activity Monitor lists
+"ClipDiary Dev"; ClipDiary Dev has no "Check for Updates…" and opens on its
+own welcome screen/recents, not ClipDiary's; opening a production project
+from it shows the warning.
+
 ## Distribution / auto-updates
 
 Releases are fully automated: every merge to main whose `MARKETING_VERSION`
@@ -561,7 +654,8 @@ CLI tools the workflow downloads are pinned to the same version through
 Because the app is sandboxed **with no outgoing-network entitlement**, Sparkle
 runs through its XPC services: `SUEnableInstallerLauncherService` +
 `SUEnableDownloaderService` in `ClipDiary/Info.plist` (a small plist merged
-into the Xcode-generated one; it also holds `SUFeedURL` + `SUPublicEDKey`), and
+into the Xcode-generated one; it also holds `SUFeedURL` — filled from the
+`CLIPDIARY_SPARKLE_FEED_URL` build setting, empty in Debug — + `SUPublicEDKey`), and
 the two mach-lookup exceptions in `ClipDiary/ClipDiary.entitlements` (merged
 with the `ENABLE_*` build-setting entitlements). `CURRENT_PROJECT_VERSION`
 tracks `MARKETING_VERSION`, so the per-PR version bump is what Sparkle compares.

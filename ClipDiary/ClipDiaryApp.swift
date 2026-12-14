@@ -7,10 +7,15 @@ import AppKit
 struct ClipDiaryApp: App {
     @StateObject private var store = LibraryStore()
 
-    // Sparkle auto-updater: starting it on launch enables the scheduled
-    // background checks; the menu item below triggers manual ones.
-    private let updaterController = SPUStandardUpdaterController(
-        startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+    // Sparkle auto-updater, production builds only (AppEnvironment): starting
+    // it on launch enables the scheduled background checks; the menu item
+    // below triggers manual ones. ClipDiary Dev never creates one, so it never
+    // checks for, downloads or installs an update.
+    private let updaterController: SPUStandardUpdaterController? =
+        AppEnvironment.current.updatesEnabled
+            ? SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil,
+                                           userDriverDelegate: nil)
+            : nil
 
     var body: some Scene {
         WindowGroup {
@@ -20,7 +25,9 @@ struct ClipDiaryApp: App {
         .commands {
             CommandGroup(replacing: .appInfo) {
                 AboutButton()
-                CheckForUpdatesButton(updater: updaterController.updater)
+                if let updaterController {
+                    CheckForUpdatesButton(updater: updaterController.updater)
+                }
             }
             CommandGroup(replacing: .newItem) {
                 Button("New Project…") { presentNewProjectPanel(store: store) }
@@ -96,12 +103,12 @@ struct ClipDiaryApp: App {
     }
 }
 
-/// App-menu "About ClipDiary…", replacing the standard one so the redundant
+/// App-menu "About ClipDiary…" ("About ClipDiary Dev" in Debug), replacing the standard one so the redundant
 /// build-number parenthetical (identical to the marketing version) is hidden
 /// and a contact line is shown as credits.
 private struct AboutButton: View {
     var body: some View {
-        Button("About ClipDiary") {
+        Button("About \(AppEnvironment.current.appName)") {
             NSApplication.shared.orderFrontStandardAboutPanel(options: [
                 .credits: NSAttributedString(
                     string: "contact@clipdiary.app",
@@ -130,7 +137,7 @@ private struct CheckForUpdatesButton: View {
 private struct ShortcutsHelpButton: View {
     @Environment(\.openWindow) private var openWindow
     var body: some View {
-        Button("ClipDiary Keyboard Shortcuts") { openWindow(id: "shortcuts") }
+        Button("\(AppEnvironment.current.appName) Keyboard Shortcuts") { openWindow(id: "shortcuts") }
             .keyboardShortcut("/", modifiers: .command)
     }
 }

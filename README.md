@@ -87,8 +87,15 @@ there is no server to upload to.
 xcodebuild -scheme ClipDiary build
 ```
 
-Swift and SwiftUI only, no third-party dependencies. `CLAUDE.md` documents the
-architecture file by file.
+This builds the Debug configuration, a separate app called **ClipDiary Dev**
+(own bundle id, data, icon, no auto-updates) that runs side by side with an
+installed ClipDiary without touching its projects or settings. `xcodebuild
+-scheme ClipDiary test` runs the unit tests, and `Tools/check_environments.sh`
+checks both builds' identities.
+
+Swift and SwiftUI only; the one dependency is Sparkle, for auto-updates.
+`CLAUDE.md` documents the architecture file by file, and the Debug/Release
+split under "Development vs. production builds".
 
 ## Contributing
 

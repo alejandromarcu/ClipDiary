@@ -2,8 +2,16 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- Which build this is: "production" (Release → ClipDiary) or
+	     "development" (Debug → ClipDiary Dev). Set per configuration by the
+	     CLIPDIARY_ENVIRONMENT build setting; read by AppEnvironment.swift. -->
+	<key>ClipDiaryEnvironment</key>
+	<string>$(CLIPDIARY_ENVIRONMENT)</string>
+	<!-- Sparkle's update feed. Empty in Debug (CLIPDIARY_SPARKLE_FEED_URL), so
+	     ClipDiary Dev has nowhere to look for production updates even if an
+	     updater were ever started in it. -->
 	<key>SUFeedURL</key>
-	<string>https://clipdiary.app/appcast.xml</string>
+	<string>$(CLIPDIARY_SPARKLE_FEED_URL)</string>
 	<key>SUPublicEDKey</key>
 	<string>BGwkiG2J3czwwyVodTrUA2pNEQmg9RB6OHqD2cfRz7s=</string>
 	<key>SUEnableInstallerLauncherService</key>
