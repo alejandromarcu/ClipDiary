@@ -7,6 +7,15 @@ The format loosely follows [Keep a Changelog](https://keepachangelog.com/),
 and versions follow [Semantic Versioning](https://semver.org/)
 (`MAJOR.MINOR.PATCH`).
 
+## [1.36.1] - 2026-12-14
+
+- Nothing changes in the app you download. Behind the scenes, development
+  builds are now a separate app, **ClipDiary Dev**, with its own icon,
+  settings and projects folder and no automatic updates, so the real
+  ClipDiary can be used on the same Mac it's developed on without the two
+  interfering. Released builds keep the same identity, so updates, settings
+  and recent projects carry on as before.
+
 ## [1.36.0] - 2026-10-27
 
 - **Duck the soundtrack under individual clips.** Every clip now has a

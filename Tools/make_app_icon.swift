@@ -5,8 +5,13 @@
 //   Regenerate the asset catalog icons:
 //     swift Tools/make_app_icon.swift ClipDiary/Assets.xcassets/AppIcon.appiconset
 //
+//   Regenerate the ClipDiary Dev (Debug build) icon — same art on a cool
+//   teal/indigo gradient with a yellow "DEV" corner ribbon, so the two apps
+//   can't be confused in the Dock, Finder or System Settings:
+//     swift Tools/make_app_icon.swift --dev ClipDiary/Assets.xcassets/AppIcon-Dev.appiconset
+//
 //   Render a single preview size (e.g. 512) into a scratch dir:
-//     swift Tools/make_app_icon.swift /tmp/icon-out 512
+//     swift Tools/make_app_icon.swift [--dev] /tmp/icon-out 512
 //
 // (The 10 PNGs it writes are committed; this script is the editable source.)
 
@@ -14,6 +19,7 @@ import Foundation
 import CoreGraphics
 import ImageIO
 import UniformTypeIdentifiers
+import CoreText
 
 // ---- helpers --------------------------------------------------------------
 
@@ -39,6 +45,9 @@ func roundedPolyPath(_ pts: [CGPoint], _ radius: CGFloat) -> CGPath {
 }
 
 // ---- the icon -------------------------------------------------------------
+
+/// The Debug build's variant (see the header comment).
+var devVariant = false
 
 func drawIcon(_ ctx: CGContext, _ S: CGFloat) {
     let cs = CGColorSpaceCreateDeviceRGB()
@@ -66,7 +75,9 @@ func drawIcon(_ ctx: CGContext, _ S: CGFloat) {
 
     // sunset gradient background (top-left warm -> bottom-right violet)
     let grad = CGGradient(colorsSpace: cs,
-        colors: [rgb(255,153,102), rgb(255,94,138), rgb(124,58,237)] as CFArray,
+        colors: (devVariant
+                 ? [rgb(45,212,191), rgb(14,116,144), rgb(49,46,129)]
+                 : [rgb(255,153,102), rgb(255,94,138), rgb(124,58,237)]) as CFArray,
         locations: [0.0, 0.52, 1.0])!
     ctx.drawLinearGradient(grad,
         start: CGPoint(x: box.minX, y: box.maxY),
@@ -123,6 +134,38 @@ func drawIcon(_ ctx: CGContext, _ S: CGFloat) {
     ctx.fillPath()
     ctx.restoreGState()
 
+    if devVariant { drawDevRibbon(ctx, box: box, S: S) }
+
+    ctx.restoreGState()
+}
+
+/// A yellow diagonal ribbon across the tile's bottom-right corner, lettered
+/// "DEV" where there are enough pixels to read it (the band alone still marks
+/// the 16/32px sizes). Drawn inside the tile's clip, so its ends are cut off by
+/// the squircle like a real corner ribbon.
+func drawDevRibbon(_ ctx: CGContext, box: CGRect, S: CGFloat) {
+    let side = box.width
+    let bandH = side * 0.20
+    let center = CGPoint(x: box.maxX - side * 0.22, y: box.minY + side * 0.22)
+    ctx.saveGState()
+    ctx.translateBy(x: center.x, y: center.y)
+    ctx.rotate(by: .pi / 4)          // runs from bottom-left up to top-right
+    let band = CGRect(x: -side, y: -bandH / 2, width: side * 2, height: bandH)
+    ctx.setShadow(offset: CGSize(width: 0, height: -S*0.004),
+                  blur: S*0.012, color: rgb(0,0,0,0.35))
+    ctx.setFillColor(rgb(250,204,21))
+    ctx.fill(band)
+    ctx.setShadow(offset: .zero, blur: 0, color: nil)
+    if S >= 64 {
+        let font = CTFontCreateWithName("Helvetica-Bold" as CFString, bandH * 0.62, nil)
+        let attrs = [kCTFontAttributeName: font,
+                     kCTForegroundColorAttributeName: rgb(30,27,20)] as CFDictionary
+        let text = CFAttributedStringCreate(nil, "DEV" as CFString, attrs)!
+        let line = CTLineCreateWithAttributedString(text)
+        let bounds = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+        ctx.textPosition = CGPoint(x: -bounds.midX, y: -bounds.midY)
+        CTLineDraw(line, ctx)
+    }
     ctx.restoreGState()
 }
 
@@ -141,7 +184,8 @@ func writePNG(_ size: Int, _ url: URL) {
     CGImageDestinationFinalize(dest)
 }
 
-let args = CommandLine.arguments
+var args = CommandLine.arguments
+if let i = args.firstIndex(of: "--dev") { devVariant = true; args.remove(at: i) }
 let outDir = args.count > 1 ? args[1] : "/tmp/clipicon/out"
 try? FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true)
 

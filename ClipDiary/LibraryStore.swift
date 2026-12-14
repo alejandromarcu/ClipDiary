@@ -100,7 +100,8 @@ final class LibraryStore: ObservableObject {
     var hasProject: Bool { currentProjectURL != nil }
 
     init() {
-        restoreLastProject()
+        // A unit-test host starts with no project open (see AppEnvironment).
+        if !AppEnvironment.isRunningTests { restoreLastProject() }
     }
 
     func fileURL(for clip: Clip) -> URL {
@@ -179,6 +180,7 @@ final class LibraryStore: ObservableObject {
     /// empty `clips.json`), then opens it. `url` comes from a save panel, so
     /// the sandbox grants access for this launch.
     func createProject(at url: URL) {
+        guard AppEnvironment.current.confirmUse(ofProjectAt: url, verb: "Create") else { return }
         do {
             try FileManager.default.createDirectory(
                 at: url.appendingPathComponent("Clips", isDirectory: true),
@@ -197,6 +199,7 @@ final class LibraryStore: ObservableObject {
 
     /// Opens an existing project directory (e.g. picked in the open panel).
     func openProject(at url: URL) {
+        guard AppEnvironment.current.confirmUse(ofProjectAt: url, verb: "Open") else { return }
         activateProject(at: url, takeScope: false)
     }
 
@@ -217,9 +220,15 @@ final class LibraryStore: ObservableObject {
         guard let url = try? URL(resolvingBookmarkData: data,
                                  options: .withSecurityScope,
                                  relativeTo: nil,
-                                 bookmarkDataIsStale: &stale),
-              url.startAccessingSecurityScopedResource()
+                                 bookmarkDataIsStale: &stale)
         else {
+            forgetBookmark(data)
+            return false
+        }
+        // ClipDiary Dev re-confirms a project outside its own folder every
+        // time (launch restore included); declining keeps the bookmark.
+        guard AppEnvironment.current.confirmUse(ofProjectAt: url, verb: "Open") else { return false }
+        guard url.startAccessingSecurityScopedResource() else {
             forgetBookmark(data)
             return false
         }
@@ -417,6 +426,7 @@ final class LibraryStore: ObservableObject {
             lastError = "That’s the project you’re copying from — choose a different one."
             return false
         }
+        guard AppEnvironment.current.confirmUse(ofProjectAt: targetURL, verb: "Copy into") else { return false }
 
         let didStart = targetURL.startAccessingSecurityScopedResource()
         defer { if didStart { targetURL.stopAccessingSecurityScopedResource() } }
@@ -1881,6 +1891,7 @@ func presentNewProjectPanel(store: LibraryStore) {
     panel.nameFieldStringValue = "Untitled Project"
     panel.prompt = "Create"
     panel.message = "Choose where to create your ClipDiary project."
+    if let dir = AppEnvironment.current.suggestedProjectsDirectory { panel.directoryURL = dir }
     guard panel.runModal() == .OK, let url = panel.url else { return }
     store.createProject(at: url)
 }
@@ -1894,6 +1905,7 @@ func presentOpenProjectPanel(store: LibraryStore) {
     panel.allowsMultipleSelection = false
     panel.prompt = "Open"
     panel.message = "Choose a ClipDiary project folder."
+    if let dir = AppEnvironment.current.suggestedProjectsDirectory { panel.directoryURL = dir }
     guard panel.runModal() == .OK, let url = panel.url else { return }
     store.openProject(at: url)
 }
@@ -1909,6 +1921,7 @@ func presentChooseCopyTargetPanel() -> URL? {
     panel.allowsMultipleSelection = false
     panel.prompt = "Copy Here"
     panel.message = "Choose the ClipDiary project to copy this clip into."
+    if let dir = AppEnvironment.current.suggestedProjectsDirectory { panel.directoryURL = dir }
     guard panel.runModal() == .OK else { return nil }
     return panel.url
 }

@@ -52,7 +52,7 @@ struct ContentView: View {
             }
         }
         .frame(minWidth: 760, minHeight: 620)
-        .navigationTitle(store.currentProjectName ?? "ClipDiary")
+        .navigationTitle(AppEnvironment.current.windowTitle(projectName: store.currentProjectName))
         // Restore the last-viewed month for the open project, and follow along
         // when the project changes. Saving happens on every navigation below.
         .onAppear { restoreDisplayedMonth() }
@@ -492,7 +492,7 @@ struct WelcomeView: View {
             Image(systemName: "film.stack")
                 .font(.system(size: 56))
                 .foregroundStyle(.secondary)
-            Text("ClipDiary")
+            Text(AppEnvironment.current.appName)
                 .font(.largeTitle.bold())
             Text("Open a project to start, or create a new one. A project is a folder that holds your clips and their trim settings.")
                 .font(.callout)
