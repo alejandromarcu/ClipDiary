@@ -17,6 +17,9 @@ and versions follow [Semantic Versioning](https://semver.org/)
   image is never changed, so you can come back and re-crop at any time.
 - Resizing an image on a card now keeps its proportions, and its yellow frame
   always sits right on the picture. Existing cards look the same as before.
+- Development builds only: ClipDiary Dev no longer crashes at launch when the
+  last project it had open is outside its own projects folder. It asks before
+  opening it, as intended.
 
 ## [1.36.1] - 2026-12-14
 

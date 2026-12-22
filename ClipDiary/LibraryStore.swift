@@ -213,9 +213,25 @@ final class LibraryStore: ObservableObject {
 
     /// Restores the last-used project from its saved bookmark, if any.
     /// Pruning of dead bookmarks happens inside `openFromBookmark`.
+    ///
+    /// Runs from `init`, while SwiftUI is still building the app's scenes, so
+    /// it must not put up UI: an alert there makes AppKit lay out a window
+    /// mid-update, which aborts the app. A project ClipDiary Dev has to ask
+    /// about therefore waits for the first turn of the run loop, once launch
+    /// is done; anything else (always, in production) opens right away, with
+    /// no flash of the welcome screen.
     func restoreLastProject() {
         guard let data = UserDefaults.standard.data(forKey: Keys.lastBookmark) else { return }
-        openFromBookmark(data)
+        var stale = false
+        if let url = try? URL(resolvingBookmarkData: data, options: .withSecurityScope,
+                              relativeTo: nil, bookmarkDataIsStale: &stale),
+           AppEnvironment.current.needsConfirmation(toUse: url) {
+            RunLoop.main.perform { [weak self] in
+                MainActor.assumeIsolated { _ = self?.openFromBookmark(data) }
+            }
+        } else {
+            openFromBookmark(data)
+        }
     }
 
     /// Resolves a stored bookmark, takes security-scoped access, and opens the
