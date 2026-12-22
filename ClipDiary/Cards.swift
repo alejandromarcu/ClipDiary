@@ -82,11 +82,69 @@ struct CardElement: Identifiable, Codable, Equatable, Hashable {
 
     enum Kind: Codable, Equatable, Hashable {
         case text(TextStyle)
-        /// File name of the image stored in the card's own folder.
-        case image(assetID: String)
+        /// File name of the image stored in the card's own folder, plus the
+        /// part of it to show (unit coords of the oriented image, like a photo
+        /// clip's crop; nil = all of it). The file itself is never modified, so
+        /// a crop can be changed or reset at any time.
+        case image(assetID: String, crop: CropRect? = nil)
     }
 
     var isText: Bool { if case .text = kind { return true } else { return false } }
+
+    /// The stored image's file name, nil for a text element.
+    var imageAssetID: String? {
+        if case .image(let assetID, _) = kind { return assetID } else { return nil }
+    }
+
+    /// An image element's crop; nil when uncropped (or a text element).
+    var imageCrop: CropRect? {
+        if case .image(_, let crop) = kind { return crop } else { return nil }
+    }
+}
+
+// MARK: - Image boxes
+
+/// Geometry that keeps an image element's box the same shape as the (cropped)
+/// picture in it. `unitRatio` is the box's width/height in canvas fractions —
+/// see `CropRect.unitRatio(imageSize:canvas:)`.
+extension CropRect {
+    /// Shape (pixel width/height) of this crop of an image of `imageSize`.
+    func pixelAspect(imageSize: CGSize) -> Double? {
+        guard width > 0, height > 0, imageSize.width > 0, imageSize.height > 0 else { return nil }
+        return width * imageSize.width / (height * imageSize.height)
+    }
+
+    /// The same shape in canvas fractions, which factor in the canvas's own.
+    func unitRatio(imageSize: CGSize, canvas: CGSize) -> Double? {
+        guard canvas.width > 0, canvas.height > 0 else { return nil }
+        return pixelAspect(imageSize: imageSize).map { $0 * canvas.height / canvas.width }
+    }
+
+    /// The largest box of `unitRatio` inside this one, centered: exactly where
+    /// the renderer draws the picture, so shrinking to it changes nothing on
+    /// screen.
+    func hugging(unitRatio: Double) -> CropRect {
+        guard unitRatio > 0, width > 0, height > 0 else { return self }
+        let w = min(width, height * unitRatio)
+        let h = w / unitRatio
+        return CropRect(x: x + (width - w) / 2, y: y + (height - h) / 2, width: w, height: h)
+    }
+
+    /// This box with one corner dragged to `ux`, holding `unitRatio`:
+    /// the opposite corner stays put, the width follows the pointer, and the
+    /// result stays on the canvas with its longer side at least `minSize`.
+    func resized(left: Bool, top: Bool, toX ux: Double, unitRatio: Double,
+                 minSize: Double) -> CropRect {
+        let anchorX = left ? x + width : x
+        let anchorY = top ? y + height : y
+        let maxW = min(left ? anchorX : 1 - anchorX,
+                       (top ? anchorY : 1 - anchorY) * unitRatio)
+        let minW = minSize * min(1, unitRatio)
+        let w = min(max(minW, left ? anchorX - ux : ux - anchorX), maxW)
+        let h = w / unitRatio
+        return CropRect(x: left ? anchorX - w : anchorX, y: top ? anchorY - h : anchorY,
+                        width: w, height: h)
+    }
 }
 
 // MARK: - Document
@@ -211,8 +269,9 @@ enum CardRenderer {
         for element in doc.elements {
             let box = pixelRect(element.frame)
             switch element.kind {
-            case .image(let assetID):
-                guard let image = assets[assetID] else { continue }
+            case .image(let assetID, let crop):
+                guard let asset = assets[assetID] else { continue }
+                let image = croppedImage(asset, to: crop ?? .full)
                 let fit = aspectFit(CGSize(width: image.width, height: image.height), in: box)
                 // The CTM is y-down; flip locally so the image draws upright.
                 ctx.saveGState()
@@ -241,6 +300,19 @@ enum CardRenderer {
         }
 
         return ctx.makeImage()
+    }
+
+    /// How large (longer side, pixels) to decode an image for a render whose
+    /// longer side is `maxPixel`: cropped images grow in ×2 steps until the
+    /// kept part has enough pixels. Coarse steps let a crop drag reuse the same
+    /// decoded image; the cap bounds memory for tiny crops of huge photos.
+    static func decodePixels(maxPixel: Int, crop: CropRect?) -> Int {
+        guard let crop, maxPixel > 0 else { return maxPixel }
+        let cap = max(maxPixel, 6000)
+        let needed = Double(maxPixel) / max(crop.width, crop.height, 0.01)
+        var pixels = maxPixel
+        while Double(pixels) < needed, pixels < cap { pixels *= 2 }
+        return min(pixels, cap)
     }
 
     /// The attributed string for a text element at a given canvas height,

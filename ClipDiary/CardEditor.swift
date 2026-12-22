@@ -202,6 +202,12 @@ struct CardEditorView: View {
     @State private var selectedID: UUID?
     @State private var canvasImage: NSImage?
     @State private var showGrid = false
+    /// The card's image files, upright, for the crop panel and for their
+    /// shapes (keyed by asset id; a missing/unreadable file has no entry).
+    @State private var assetImages: [String: NSImage] = [:]
+    /// The box a run of crop changes started from, and the one it last
+    /// produced — see `setCrop`.
+    @State private var cropReshape: (elementID: UUID, base: CropRect, result: CropRect)?
 
     private let isNew: Bool
     private let onClose: () -> Void
@@ -241,7 +247,8 @@ struct CardEditorView: View {
             elementToolbar
             HStack(alignment: .top, spacing: 16) {
                 CardCanvas(image: canvasImage, canvasSize: doc.canvasSize,
-                           showGrid: showGrid,
+                           showGrid: showGrid, imageRatio: unitRatio,
+                           onDoubleClick: { _ in revealImageBox += 1 },
                            elements: $doc.elements, selectedID: $selectedID)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 inspector
@@ -249,7 +256,10 @@ struct CardEditorView: View {
             }
         }
         .padding(20)
-        .onChange(of: doc, initial: true) { _, _ in rerender() }
+        .onChange(of: doc, initial: true) { _, _ in
+            loadAssetImages()
+            rerender()
+        }
         // ⌘V pastes a clipboard image onto the card. Caught at the window level
         // so it works without the canvas holding focus, but it defers to a
         // focused text field (the name or a text element) for normal text paste.
@@ -328,8 +338,16 @@ struct CardEditorView: View {
 
     // MARK: Inspector
 
-    @ViewBuilder
     private var inspector: some View {
+        ScrollViewReader { proxy in
+            inspectorContent
+                .onChange(of: revealImageBox) { _, _ in
+                    withAnimation { proxy.scrollTo(Self.imageBoxID, anchor: .top) }
+                }
+        }
+    }
+
+    private var inspectorContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 GroupBox("Card") {
@@ -379,17 +397,29 @@ struct CardEditorView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(6)
                     }
-                } else if selectedIndex != nil {
+                } else if let idx = selectedIndex, let assetID = doc.elements[idx].imageAssetID {
+                    let elementID = doc.elements[idx].id
                     GroupBox("Image") {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("Drag the corners on the canvas to resize, drag the middle to move.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                            if let image = assetImages[assetID] {
+                                CardImageCropPanel(image: image, crop: cropBinding(elementID))
+                                    // A fresh panel (shape lock included) per image.
+                                    .id("\(elementID)/\(assetID)")
+                                Text("Drag the yellow box to choose what shows. On the card, drag the corners to resize and the middle to move.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            } else {
+                                Text("This image's file is missing or can't be read.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
                             Button("Replace Image…") { replaceSelectedImage() }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(6)
                     }
+                    .id(Self.imageBoxID)
                 } else {
                     Text("Select an element to edit it, or add text/an image above.")
                         .font(.callout)
@@ -485,6 +515,63 @@ struct CardEditorView: View {
         )
     }
 
+    // MARK: Cropping
+
+    /// Identifies the inspector's Image section, for scrolling to it.
+    private static let imageBoxID = "imageBox"
+    /// Bumped by a double-click on the canvas: scrolls to the Image section.
+    @State private var revealImageBox = 0
+
+    private func cropBinding(_ id: UUID) -> Binding<CropRect> {
+        Binding(
+            get: { doc.elements.first { $0.id == id }?.imageCrop ?? .full },
+            set: { setCrop($0, of: id) }
+        )
+    }
+
+    /// Sets an image's crop and reshapes its box to match, keeping the box's
+    /// center and width — so a crop that keeps its shape (zoom/pan) leaves the
+    /// layout alone. While the box is only being reshaped by cropping, every
+    /// step starts from the same original box: otherwise passing through a tall
+    /// shape, which has to narrow to fit the card, would leave it narrowed.
+    private func setCrop(_ crop: CropRect, of id: UUID) {
+        guard let idx = doc.elements.firstIndex(where: { $0.id == id }),
+              case .image(let assetID, _) = doc.elements[idx].kind else { return }
+        var element = doc.elements[idx]
+        let base: CropRect
+        if let run = cropReshape, run.elementID == id, run.result == element.frame {
+            base = run.base
+        } else {
+            base = unitRatio(of: element).map { element.frame.hugging(unitRatio: $0) } ?? element.frame
+        }
+        element.kind = .image(assetID: assetID, crop: crop.isFull ? nil : crop)
+        if let size = assetImages[assetID]?.size, let aspect = crop.pixelAspect(imageSize: size) {
+            element.frame = base.fitted(toAspect: aspect, contentSize: doc.canvasSize)
+        }
+        cropReshape = (id, base, element.frame)
+        doc.elements[idx] = element
+    }
+
+    /// The shape an image element's box is held to, in canvas fractions; nil
+    /// for text, or an image whose file can't be read.
+    private func unitRatio(of element: CardElement) -> Double? {
+        guard let assetID = element.imageAssetID, let image = assetImages[assetID] else { return nil }
+        return (element.imageCrop ?? .full).unitRatio(imageSize: image.size, canvas: doc.canvasSize)
+    }
+
+    /// Loads any image the card uses that isn't loaded yet.
+    private func loadAssetImages() {
+        for case let assetID? in doc.elements.map(\.imageAssetID) where assetImages[assetID] == nil {
+            assetImages[assetID] = loadAssetImage(assetID)
+        }
+    }
+
+    private func loadAssetImage(_ assetID: String) -> NSImage? {
+        store.cardAssetImage(card: doc, assetID: assetID, maxPixel: 1600).map {
+            NSImage(cgImage: $0, size: CGSize(width: $0.width, height: $0.height))
+        }
+    }
+
     // MARK: Rendering
 
     private func rerender() {
@@ -522,8 +609,7 @@ struct CardEditorView: View {
 
     /// Appends a freshly imported image element sized to the image's aspect.
     private func appendImage(assetID: String) {
-        let assetURL = store.cardAssetURL(card: doc, assetID: assetID)
-        let imageSize = NSImage(contentsOf: assetURL)?.size ?? CGSize(width: 1, height: 1)
+        let imageSize = loadAssetImage(assetID)?.size ?? CGSize(width: 1, height: 1)
         let element = Card.newImageElement(assetID: assetID, imageSize: imageSize, canvas: doc.canvasSize)
         doc.elements.append(element)
         selectedID = element.id
@@ -563,6 +649,72 @@ struct CardEditorView: View {
     }
 }
 
+// MARK: - Image crop
+
+/// The inspector's crop control for an image element: the whole picture with
+/// the crop box over it, the shape lock, and Reset. Edits go straight to the
+/// card, so the canvas follows each drag. "Larger…" opens the same thing in a
+/// sheet for finer work.
+private struct CardImageCropPanel: View {
+    let image: NSImage
+    @Binding var crop: CropRect
+
+    @State private var aspect: CropAspect
+    @State private var showLarger = false
+
+    init(image: NSImage, crop: Binding<CropRect>) {
+        self.image = image
+        _crop = crop
+        _aspect = State(initialValue: .matching(crop.wrappedValue, contentSize: image.size,
+                                                uncropped: .free))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            cropView.frame(height: 220)
+            shapePicker
+            HStack {
+                resetButton
+                Spacer()
+                Button("Larger…") { showLarger = true }
+                    .help("Crop in a bigger view")
+            }
+        }
+        .sheet(isPresented: $showLarger) {
+            VStack(spacing: 12) {
+                cropView
+                HStack {
+                    shapePicker
+                    resetButton
+                    Spacer()
+                    Button("Done") { showLarger = false }
+                        .keyboardShortcut(.defaultAction)
+                }
+            }
+            .padding(20)
+            .frame(minWidth: 640, idealWidth: 860, minHeight: 480, idealHeight: 640)
+            .onExitCommand { showLarger = false }
+        }
+    }
+
+    private var cropView: some View {
+        PhotoCropView(image: image, crop: $crop, aspect: aspect.ratio(for: image.size))
+    }
+
+    private var shapePicker: some View {
+        CropAspectPicker(aspect: $aspect, crop: $crop, contentSize: image.size)
+    }
+
+    private var resetButton: some View {
+        Button("Reset Crop") {
+            crop = .full
+            aspect = .free
+        }
+        .disabled(crop.isFull)
+        .help("Show the whole image again")
+    }
+}
+
 // MARK: - Interactive canvas
 
 /// The card preview (a rendered `NSImage`) with a selection/move/resize overlay
@@ -572,6 +724,9 @@ private struct CardCanvas: View {
     let image: NSImage?
     let canvasSize: CGSize
     var showGrid: Bool = false
+    /// The shape an image's box is held to (canvas fractions), nil = any shape.
+    let imageRatio: (CardElement) -> Double?
+    let onDoubleClick: (UUID) -> Void
     @Binding var elements: [CardElement]
     @Binding var selectedID: UUID?
 
@@ -628,19 +783,22 @@ private struct CardCanvas: View {
 
                 // Hit targets per element (back→front so the front wins taps).
                 ForEach(elements) { element in
-                    let r = viewRect(element.frame, in: fit)
+                    let r = viewRect(box(of: element), in: fit)
                     Rectangle()
                         .fill(Color.clear)
                         .contentShape(Rectangle())
                         .frame(width: r.width, height: r.height)
                         .offset(x: r.minX, y: r.minY)
                         .onTapGesture { selectedID = element.id }
+                        // Simultaneous, so a single click doesn't wait to see
+                        // whether a second one follows.
+                        .simultaneousGesture(TapGesture(count: 2).onEnded { onDoubleClick(element.id) })
                         .gesture(element.id == selectedID ? moveGesture(element.id, fit: fit) : nil)
                 }
 
                 // Selection chrome + resize handles for the selected element.
                 if let idx = selectedIndex {
-                    let r = viewRect(elements[idx].frame, in: fit)
+                    let r = viewRect(box(of: elements[idx]), in: fit)
                     Rectangle()
                         .stroke(Color.yellow, lineWidth: 2)
                         .frame(width: r.width, height: r.height)
@@ -666,6 +824,12 @@ private struct CardCanvas: View {
         selectedID.flatMap { id in elements.firstIndex { $0.id == id } }
     }
 
+    /// The box to show and drag: an image's hugs the picture as drawn, even if
+    /// its stored frame is roomier (cards made before the shape was held).
+    private func box(of element: CardElement) -> CropRect {
+        imageRatio(element).map { element.frame.hugging(unitRatio: $0) } ?? element.frame
+    }
+
     // MARK: Gestures
 
     private func moveGesture(_ id: UUID, fit: CGRect) -> some Gesture {
@@ -673,7 +837,7 @@ private struct CardCanvas: View {
             .onChanged { value in
                 guard fit.width > 0, fit.height > 0,
                       let idx = elements.firstIndex(where: { $0.id == id }) else { return }
-                if moveAnchor == nil { moveAnchor = elements[idx].frame }
+                if moveAnchor == nil { moveAnchor = box(of: elements[idx]) }
                 guard let anchor = moveAnchor else { return }
                 var f = anchor
                 f.x = min(max(0, anchor.x + Double(value.translation.width / fit.width)), 1 - f.width)
@@ -689,6 +853,14 @@ private struct CardCanvas: View {
                 guard fit.width > 0, fit.height > 0, idx < elements.count else { return }
                 let ux = Double((value.location.x - fit.minX) / fit.width)
                 let uy = Double((value.location.y - fit.minY) / fit.height)
+                // Images scale without changing shape; only cropping does that.
+                if let ratio = imageRatio(elements[idx]) {
+                    elements[idx].frame = box(of: elements[idx]).resized(
+                        left: corner == .topLeft || corner == .bottomLeft,
+                        top: corner == .topLeft || corner == .topRight,
+                        toX: ux, unitRatio: ratio, minSize: minSize)
+                    return
+                }
                 var f = elements[idx].frame
                 let right = f.x + f.width
                 let bottom = f.y + f.height
