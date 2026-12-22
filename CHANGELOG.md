@@ -7,6 +7,17 @@ The format loosely follows [Keep a Changelog](https://keepachangelog.com/),
 and versions follow [Semantic Versioning](https://semver.org/)
 (`MAJOR.MINOR.PATCH`).
 
+## [1.37.0] - 2026-12-21
+
+- **Crop the photos on a card.** Select an image in the card editor and the
+  panel on the right shows the whole photo with a crop box over it. Drag the
+  box to choose what shows, and the card updates as you go. The shape can be
+  free, the photo's own, 16:9 or 9:16, **Larger…** opens a bigger view for
+  fine work, and **Reset Crop** brings the whole photo back. The original
+  image is never changed, so you can come back and re-crop at any time.
+- Resizing an image on a card now keeps its proportions, and its yellow frame
+  always sits right on the picture. Existing cards look the same as before.
+
 ## [1.36.1] - 2026-12-14
 
 - Nothing changes in the app you download. Behind the scenes, development

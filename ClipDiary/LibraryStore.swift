@@ -71,6 +71,14 @@ final class LibraryStore: ObservableObject {
     /// the day window's source rail. Separate from `thumbnailCache` because
     /// source items are keyed by path, not by a clip's UUID.
     private let sourceThumbnailCache = NSCache<NSString, NSImage>()
+    /// Decoded card images, keyed by asset file + decode size
+    /// (`cardAssetImage`). Bounded, since a tightly cropped photo is decoded
+    /// at up to ~100 MB.
+    private let cardAssetCache: NSCache<NSString, CGImage> = {
+        let cache = NSCache<NSString, CGImage>()
+        cache.totalCostLimit = 256 * 1024 * 1024
+        return cache
+    }()
     /// Clips and source items grouped by calendar day (`startOfDay` key), built
     /// lazily and dropped whenever `clips`/`sourceItems` change. The calendar
     /// draws ~40 day cells, each querying its day's clips and availability
@@ -1674,16 +1682,31 @@ final class LibraryStore: ObservableObject {
     /// thumbnails, day snapshots and cover/ending segments.
     func renderCardImage(_ doc: CardDocument, size: CGSize) -> CGImage? {
         let maxPixel = Int(max(size.width, size.height).rounded())
-        var assets: [String: CGImage] = [:]
+        // A cropped image is decoded larger, so the part that's kept is still
+        // sharp when it fills its box.
+        var decodeSizes: [String: Int] = [:]
         for element in doc.elements {
-            if case .image(let assetID) = element.kind, assets[assetID] == nil {
-                if let cg = loadOrientedCGImage(from: cardAssetURL(card: doc, assetID: assetID),
-                                                maxPixel: maxPixel) {
-                    assets[assetID] = cg
-                }
-            }
+            guard let assetID = element.imageAssetID else { continue }
+            let pixels = CardRenderer.decodePixels(maxPixel: maxPixel, crop: element.imageCrop)
+            decodeSizes[assetID] = max(decodeSizes[assetID] ?? 0, pixels)
+        }
+        var assets: [String: CGImage] = [:]
+        for (assetID, pixels) in decodeSizes {
+            assets[assetID] = cardAssetImage(card: doc, assetID: assetID, maxPixel: pixels)
         }
         return CardRenderer.drawCard(doc, assets: assets, size: size)
+    }
+
+    /// A card's stored image, upright, at most `maxPixel` on its longer side.
+    /// Cached, because the editor re-renders the card on every drag step; asset
+    /// files are never rewritten, so an entry can't go stale.
+    func cardAssetImage(card: CardDocument, assetID: String, maxPixel: Int) -> CGImage? {
+        let key = "\(assetID)@\(maxPixel)" as NSString
+        if let cached = cardAssetCache.object(forKey: key) { return cached }
+        guard let image = loadOrientedCGImage(from: cardAssetURL(card: card, assetID: assetID),
+                                              maxPixel: maxPixel) else { return nil }
+        cardAssetCache.setObject(image, forKey: key, cost: image.bytesPerRow * image.height)
+        return image
     }
 
     /// Registers `doc` as a **live card reference** clip on `day`: no media file

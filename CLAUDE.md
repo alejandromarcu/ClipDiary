@@ -520,6 +520,13 @@ card editor shows a **"Where it's used"** panel (cover/ending periods + days)
 via `LibraryStore.cardUsage(of:)`, so the blast radius of an edit is visible
 before changing it (period labels come from `RenderRange(periodKey:)`, the
 inverse of `periodKey`).
+Images on a card can be **cropped** (`CardElement.Kind.image(assetID:crop:)`,
+unit coords of the oriented image; the asset file is never modified): the
+editor's inspector embeds the shared `PhotoCropView` + `CropAspectPicker`
+(`CardImageCropPanel`), editing the card live. An image's box always hugs the
+cropped picture — canvas corners scale it at a held ratio, and only a crop that
+changes shape reshapes the box (`setCrop`, keeping center and width).
+`renderCardImage` decodes cropped images larger so they stay sharp.
 A single **Create Video…**
 toolbar button opens `RenderSheet`, where a time range (a specific month, a
 specific year, everything, or a custom start–end) is chosen — defaulting to the
