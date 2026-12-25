@@ -14,6 +14,12 @@
 	<string>$(CLIPDIARY_SPARKLE_FEED_URL)</string>
 	<key>SUPublicEDKey</key>
 	<string>BGwkiG2J3czwwyVodTrUA2pNEQmg9RB6OHqD2cfRz7s=</string>
+	<!-- Look for updates automatically (at launch if the last check was over a
+	     day ago, then daily) without Sparkle's second-launch permission
+	     prompt. A choice the user already made, there or in the app menu, is
+	     stored in UserDefaults and wins over this default. -->
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
 	<key>SUEnableInstallerLauncherService</key>
 	<true/>
 	<key>SUEnableDownloaderService</key>

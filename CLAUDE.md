@@ -658,7 +658,10 @@ The website in `docs/` is served by GitHub Pages at https://clipdiary.app/
 Auto-updates use **Sparkle 2** (the one third-party dependency, via SPM; the
 CLI tools the workflow downloads are pinned to the same version through
 `Package.resolved`). The updater lives in `ClipDiaryApp.swift`
-(`SPUStandardUpdaterController` + a "Check for Updates…" app-menu item).
+(`SPUStandardUpdaterController` + "Check for Updates…" and "Automatically Check
+for Updates" app-menu items). Automatic checks are on by default
+(`SUEnableAutomaticChecks` in `ClipDiary/Info.plist`): at launch when the last
+check is over a day old, then daily. A user's own stored choice wins.
 Because the app is sandboxed **with no outgoing-network entitlement**, Sparkle
 runs through its XPC services: `SUEnableInstallerLauncherService` +
 `SUEnableDownloaderService` in `ClipDiary/Info.plist` (a small plist merged
@@ -671,7 +674,8 @@ tracks `MARKETING_VERSION`, so the per-PR version bump is what Sparkle compares.
 The update feed is `docs/appcast.xml` (`https://clipdiary.app/appcast.xml`).
 After publishing a release, the workflow EdDSA-signs the dmg with the
 `SPARKLE_PRIVATE_KEY` repository secret, regenerates the appcast, and commits
-it back to main — skipped with a notice while that secret doesn't exist.
+it back to main (the version's CHANGELOG section is embedded in it as Markdown;
+that is what the update window shows) — skipped with a notice while that secret doesn't exist.
 **One-time setup still pending** to switch updates on: run Sparkle's
 `generate_keys` once, put the printed public key in `ClipDiary/Info.plist`
 (`SUPublicEDKey`, replacing the placeholder), and store the exported private

@@ -8,8 +8,9 @@ struct ClipDiaryApp: App {
     @StateObject private var store = LibraryStore()
 
     // Sparkle auto-updater, production builds only (AppEnvironment): starting
-    // it on launch enables the scheduled background checks; the menu item
-    // below triggers manual ones. ClipDiary Dev never creates one, so it never
+    // it on launch enables the scheduled daily checks (on by default, see
+    // SUEnableAutomaticChecks in Info.plist); the menu items below trigger a
+    // manual one and turn the scheduled ones on or off. ClipDiary Dev never creates one, so it never
     // checks for, downloads or installs an update.
     private let updaterController: SPUStandardUpdaterController? =
         AppEnvironment.current.updatesEnabled
@@ -27,6 +28,7 @@ struct ClipDiaryApp: App {
                 AboutButton()
                 if let updaterController {
                     CheckForUpdatesButton(updater: updaterController.updater)
+                    AutomaticUpdateChecksToggle(updater: updaterController.updater)
                 }
             }
             CommandGroup(replacing: .newItem) {
@@ -129,6 +131,26 @@ private struct CheckForUpdatesButton: View {
         Button("Check for Updates…") { updater.checkForUpdates() }
             .disabled(!canCheck)
             .onReceive(updater.publisher(for: \.canCheckForUpdates)) { canCheck = $0 }
+    }
+}
+
+/// App-menu "Automatically Check for Updates" checkmark. Sparkle stores the
+/// choice itself; the updater is only written when the user flips it, because
+/// a stored value overrides the Info.plist default for good.
+private struct AutomaticUpdateChecksToggle: View {
+    let updater: SPUUpdater
+    @State private var isOn: Bool
+
+    init(updater: SPUUpdater) {
+        self.updater = updater
+        _isOn = State(initialValue: updater.automaticallyChecksForUpdates)
+    }
+
+    var body: some View {
+        Toggle("Automatically Check for Updates", isOn: Binding(
+            get: { isOn },
+            set: { updater.automaticallyChecksForUpdates = $0 }))
+            .onReceive(updater.publisher(for: \.automaticallyChecksForUpdates)) { isOn = $0 }
     }
 }
 
