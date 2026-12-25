@@ -231,12 +231,16 @@ jobs:
             $0 ~ "^## \\[" ver "\\]" { inside = 1; next }
             inside && /^## \[/ { exit }
             inside { print }
-          ' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          ' CHANGELOG.md > "$RUNNER_TEMP/whats-new.md"
 
-          if [ ! -s "$RUNNER_TEMP/notes.md" ]; then
+          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/whats-new.md"; then
             echo "See [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md)." \
-              > "$RUNNER_TEMP/notes.md"
+              > "$RUNNER_TEMP/whats-new.md"
           fi
+
+          # The release page adds install steps; the in-app update window (the
+          # appcast step below) shows whats-new.md alone.
+          cp "$RUNNER_TEMP/whats-new.md" "$RUNNER_TEMP/notes.md"
 
           cat >> "$RUNNER_TEMP/notes.md" <<'NOTES'
 
@@ -297,6 +301,11 @@ jobs:
           rm -f "$key_file"
 
           version="${{ steps.meta.outputs.version }}"
+          # The notes go into the feed itself, as Markdown, which Sparkle draws
+          # natively. (A releaseNotesLink to the GitHub release page shows that
+          # whole web page, navigation menus and all, in the update window.)
+          # "]]>" would end the CDATA block early, so split it if it appears.
+          notes="$(sed 's/]]>/]]]]><![CDATA[>/g' "$RUNNER_TEMP/whats-new.md")"
           cat > docs/appcast.xml <<APPCAST
           <?xml version="1.0" encoding="utf-8"?>
           <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
@@ -309,7 +318,9 @@ jobs:
                 <sparkle:version>$version</sparkle:version>
                 <sparkle:shortVersionString>$version</sparkle:shortVersionString>
                 <sparkle:minimumSystemVersion>${{ steps.meta.outputs.min_macos }}</sparkle:minimumSystemVersion>
-                <sparkle:releaseNotesLink>https://github.com/${{ github.repository }}/releases/tag/v$version</sparkle:releaseNotesLink>
+                <description sparkle:format="markdown"><![CDATA[
+          $notes
+          ]]></description>
                 <enclosure
                   url="https://github.com/${{ github.repository }}/releases/download/v$version/ClipDiary.dmg"
                   $signature

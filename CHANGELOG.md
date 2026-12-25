@@ -7,6 +7,16 @@ The format loosely follows [Keep a Changelog](https://keepachangelog.com/),
 and versions follow [Semantic Versioning](https://semver.org/)
 (`MAJOR.MINOR.PATCH`).
 
+## [1.38.0] - 2026-12-25
+
+- **ClipDiary now checks for updates by itself**, when you open it and then
+  once a day while it stays open. It only shows a window when there is a new
+  version. To turn this on or off, use **Automatically Check for Updates** in
+  the ClipDiary menu. If you said no when ClipDiary asked about this before,
+  it stays off until you turn it on there.
+- **Fixed:** the update window now shows what's new in the version on offer,
+  instead of a whole GitHub web page.
+
 ## [1.37.1] - 2026-12-25
 
 - **Fixed:** in the day window, the panel on the right of a clip no longer
