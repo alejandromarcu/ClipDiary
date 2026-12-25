@@ -7,6 +7,13 @@ The format loosely follows [Keep a Changelog](https://keepachangelog.com/),
 and versions follow [Semantic Versioning](https://semver.org/)
 (`MAJOR.MINOR.PATCH`).
 
+## [1.37.1] - 2026-12-25
+
+- **Fixed:** in the day window, the panel on the right of a clip no longer
+  runs over its divider line and off the edge of the window. The **Music**
+  level buttons were wider than the panel; they now shrink to fit, and become
+  a pop-up menu when the panel is very narrow.
+
 ## [1.37.0] - 2026-12-21
 
 - **Crop the photos on a card.** Select an image in the card editor and the

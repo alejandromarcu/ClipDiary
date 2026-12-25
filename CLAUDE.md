@@ -252,7 +252,8 @@ Deliberate improvements over 1SE:
   a synced `AVAudioPlayer`, ducked by the clip's music level; the bar badges
   the level when it isn't Full, and adding a track from it raises an Off clip
   to Full), `MusicLevelRow` (the four-step **Music** segmented row under
-  Playback in both editors — live through the store for a picked clip, on
+  Playback in both editors, shrinking to small segments and then a menu when
+  the pane is too narrow for it — live through the store for a picked clip, on
   the draft in review), `DayPickerField`, `ReviewItemInfo`/
   `ReviewItemHeader`, `ClipInfoHeader` (library mode's pane header: original
   source file name, resolution/length/capture time, Reveal in Finder),
