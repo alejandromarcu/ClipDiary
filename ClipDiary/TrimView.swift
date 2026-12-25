@@ -428,16 +428,26 @@ struct MusicLevelRow: View {
         )
     }
 
+    private var picker: some View {
+        Picker("Music", selection: level) {
+            ForEach(MusicLevel.allCases) { Text($0.label).tag($0) }
+        }
+        .labelsHidden()
+    }
+
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "music.note")
                 .foregroundStyle(.secondary)
                 .frame(width: 18)
-            Picker("Music", selection: level) {
-                ForEach(MusicLevel.allCases) { Text($0.label).tag($0) }
+            // The segmented control won't shrink below its labels, and all four
+            // steps are wider than the pane at its default width. Step down to
+            // one that fits instead of pushing the whole pane out of its column.
+            ViewThatFits(in: .horizontal) {
+                picker.pickerStyle(.segmented)
+                picker.pickerStyle(.segmented).controlSize(.small)
+                picker.pickerStyle(.menu)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
         }
         .help("How loud the soundtrack plays over this clip. Off lets the clip's own sound through alone; Low and Medium keep the music underneath it. New videos start at Off, photos at Full.")
     }
@@ -657,7 +667,9 @@ struct TrimEditor: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             ResizablePaneDivider(width: $paneWidth)
             sidePane
-                .frame(width: paneWidth)
+                // Leading, so content that's ever too wide can't spill left over
+                // the divider.
+                .frame(width: paneWidth, alignment: .leading)
         }
     }
 

@@ -183,7 +183,9 @@ struct PhotoEditor: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             ResizablePaneDivider(width: $paneWidth)
             sidePane
-                .frame(width: paneWidth)
+                // Leading, so content that's ever too wide can't spill left over
+                // the divider.
+                .frame(width: paneWidth, alignment: .leading)
         }
     }
 
