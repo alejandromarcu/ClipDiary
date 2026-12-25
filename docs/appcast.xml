@@ -4,15 +4,24 @@
     <title>ClipDiary</title>
     <link>https://clipdiary.app/</link>
     <item>
-      <title>1.37.1</title>
-      <pubDate>Fri, 25 Dec 2026 07:56:25 +0000</pubDate>
-      <sparkle:version>1.37.1</sparkle:version>
-      <sparkle:shortVersionString>1.37.1</sparkle:shortVersionString>
+      <title>1.38.0</title>
+      <pubDate>Fri, 25 Dec 2026 08:09:04 +0000</pubDate>
+      <sparkle:version>1.38.0</sparkle:version>
+      <sparkle:shortVersionString>1.38.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
-      <sparkle:releaseNotesLink>https://github.com/alejandromarcu/ClipDiary/releases/tag/v1.37.1</sparkle:releaseNotesLink>
+      <description sparkle:format="markdown"><![CDATA[
+
+- **ClipDiary now checks for updates by itself**, when you open it and then
+  once a day while it stays open. It only shows a window when there is a new
+  version. To turn this on or off, use **Automatically Check for Updates** in
+  the ClipDiary menu. If you said no when ClipDiary asked about this before,
+  it stays off until you turn it on there.
+- **Fixed:** the update window now shows what's new in the version on offer,
+  instead of a whole GitHub web page.
+]]></description>
       <enclosure
-        url="https://github.com/alejandromarcu/ClipDiary/releases/download/v1.37.1/ClipDiary.dmg"
-        sparkle:edSignature="pAR9QeMzx9HXsq5InPyGbuC1fehfX7iB9wxhUr0CAokfyB+xQnNbj6LZUrHapqIZncewMMw9iV+FGWT2P/3RCA==" length="5031795"
+        url="https://github.com/alejandromarcu/ClipDiary/releases/download/v1.38.0/ClipDiary.dmg"
+        sparkle:edSignature="0vE3RZp12xHiazNDqWQ5/Nx44CoiF54HgLcJWMmFeZgyVftHNdpRGf7Be5/A/NALN9JV6tw2cUw7BQ29CgcYDQ==" length="5033127"
         type="application/octet-stream"/>
     </item>
   </channel>
