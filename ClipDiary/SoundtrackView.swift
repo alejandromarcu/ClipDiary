@@ -331,6 +331,7 @@ struct SoundtrackView: View {
             viewportWidth = m.width
         }
         .onAppear {
+            Telemetry.shared.record(.soundtrackOpened)
             if let selectTrackID { selected = selectTrackID }
             // Scroll to the selected track's clip (if any) or the anchor day. It's
             // positioned by a raw content offset (not a scrollTo-an-id, which
@@ -1133,6 +1134,7 @@ struct SoundtrackView: View {
                                offsetSeconds: max(0, tailEnd - clipStart), endClipID: clipID,
                                fileDurationSeconds: store.measuredAudioDuration(ofFileNamed: name))
         store.setAudioTrack(track, onClip: clipID)
+        Telemetry.shared.record(.musicAdded)
         selected = track.id
     }
 

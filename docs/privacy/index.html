@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy — ClipDiary</title>
+<meta name="description" content="What ClipDiary keeps on your Mac, what it may send if you agree, and how to stop it.">
+<link rel="canonical" href="https://clipdiary.app/privacy/">
+<link rel="icon" href="../icon.png">
+
+<!-- GoatCounter: privacy-friendly, cookie-free visit analytics. -->
+<script data-goatcounter="https://clipdiary.goatcounter.com/count"
+        async src="//gc.zgo.at/count.js"></script>
+
+<style>
+  /* Design tokens are kept in step with index.html by hand — this page is
+     deliberately self-contained so the home page keeps its single-file fast path. */
+  :root {
+    --bg: #fbfaf8; --bg-elev: #ffffff; --ink: #1c1a17; --ink-soft: #605a52;
+    --ink-faint: #938c82; --line: #ece7e0; --accent: #e8842a; --accent-2: #d8452f;
+    --accent-ink: #ffffff;
+    --shadow: 0 20px 50px -20px rgba(60, 45, 25, .35);
+    --card-shadow: 0 1px 2px rgba(40,30,15,.05), 0 12px 30px -18px rgba(60,45,25,.28);
+    --radius: 18px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #16130f; --bg-elev: #201b16; --ink: #f4efe8; --ink-soft: #c3b9ab;
+      --ink-faint: #8b8175; --line: #2f2820; --accent: #f79a3e; --accent-2: #ef6a3c;
+      --accent-ink: #1a1206; --shadow: 0 24px 60px -24px rgba(0,0,0,.7);
+      --card-shadow: 0 1px 2px rgba(0,0,0,.3), 0 16px 40px -22px rgba(0,0,0,.6);
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    color: var(--ink); background: var(--bg); line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: inherit; }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 0 24px; }
+
+  header.nav {
+    position: sticky; top: 0; z-index: 20;
+    backdrop-filter: saturate(1.4) blur(14px);
+    -webkit-backdrop-filter: saturate(1.4) blur(14px);
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+    border-bottom: 1px solid var(--line);
+  }
+  .nav-inner { display: flex; align-items: center; justify-content: space-between;
+    height: 60px; max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+  .brand { display: flex; align-items: center; gap: 11px; font-weight: 640;
+    letter-spacing: -.01em; text-decoration: none; }
+  .brand img { width: 30px; height: 30px; border-radius: 7px; }
+  .nav-links { display: flex; gap: 26px; align-items: center; font-size: 15px; color: var(--ink-soft); }
+  .nav-links a { text-decoration: none; }
+  .nav-links a:hover { color: var(--ink); }
+
+  article { padding: 40px 0 20px; }
+  .crumbs { font-size: 13.5px; color: var(--ink-faint); margin-bottom: 18px; }
+  .crumbs a { color: var(--ink-soft); text-decoration: none; }
+  .crumbs a:hover { color: var(--ink); }
+  h1 { font-size: clamp(30px, 5vw, 42px); line-height: 1.1; letter-spacing: -.025em;
+    margin: 0 0 14px; font-weight: 720; }
+  .standfirst { font-size: 18.5px; color: var(--ink-soft); margin: 0 0 34px; }
+  h2 { font-size: clamp(21px, 3vw, 26px); letter-spacing: -.02em; margin: 46px 0 12px; }
+  h3 { font-size: 17.5px; letter-spacing: -.01em; margin: 30px 0 8px; }
+  p, li { color: var(--ink-soft); }
+  p { margin: 0 0 16px; }
+  article a { color: var(--accent); text-decoration: none; }
+  article a:hover { text-decoration: underline; }
+  ol.steps { padding-left: 22px; margin: 0 0 18px; }
+  ol.steps > li { margin-bottom: 12px; }
+  ol.steps b, ul b { color: var(--ink); font-weight: 620; }
+  ul.plain { padding-left: 22px; margin: 0 0 18px; }
+  ul.plain > li { margin-bottom: 9px; }
+  kbd { font: inherit; font-size: .94em; background: var(--bg-elev); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; }
+  .note {
+    background: var(--bg-elev); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 18px 20px; margin: 26px 0; box-shadow: var(--card-shadow); font-size: 15px;
+  }
+  .note p:last-child { margin-bottom: 0; }
+  .note strong { color: var(--ink); }
+  table.cmp { width: 100%; border-collapse: collapse; margin: 22px 0 8px; font-size: 15px; }
+  table.cmp th, table.cmp td { text-align: left; padding: 11px 12px; border-top: 1px solid var(--line);
+    vertical-align: top; }
+  table.cmp thead th { border-top: none; font-size: 13px; letter-spacing: .04em;
+    text-transform: uppercase; color: var(--ink-faint); font-weight: 680; }
+  table.cmp td:first-child { color: var(--ink); }
+  .table-scroll { overflow-x: auto; }
+
+  .cta-box { text-align: center; border: 1px solid var(--line); border-radius: 22px;
+    background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 14%, var(--bg-elev)), var(--bg-elev));
+    padding: 34px 28px; margin: 50px 0 10px; }
+  .cta-box h2 { margin: 0 0 10px; }
+  .cta-box p { max-width: 460px; margin: 0 auto 20px; }
+  .btn { display: inline-flex; align-items: center; gap: 9px; text-decoration: none;
+    padding: 13px 24px; border-radius: 13px; font-weight: 600; font-size: 16px;
+    background: linear-gradient(180deg, var(--accent), var(--accent-2));
+    color: var(--accent-ink); box-shadow: var(--card-shadow); }
+  .cta-box .btn:hover { text-decoration: none; }
+  .btn svg { width: 18px; height: 18px; }
+  .req { margin: 14px 0 0; font-size: 13.5px; color: var(--ink-faint); }
+
+  footer { border-top: 1px solid var(--line); margin-top: 46px; padding: 30px 0;
+    color: var(--ink-faint); font-size: 14px; }
+  .foot-inner { display: flex; justify-content: space-between; gap: 18px; flex-wrap: wrap;
+    max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+  .foot-links { display: flex; gap: 20px; }
+  .foot-links a { text-decoration: none; color: var(--ink-soft); }
+  .foot-links a:hover { color: var(--ink); }
+</style>
+</head>
+<body>
+
+<header class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="../"><img src="../icon.png" alt="ClipDiary icon"> ClipDiary</a>
+    <nav class="nav-links">
+      <a href="../#features">Features</a>
+      <a href="../#faq">FAQ</a>
+      <a href="../#download">Download</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<!-- The list of what the app sends mirrors ClipDiary/Telemetry.swift: change both together. -->
+<article>
+  <div class="wrap">
+    <h1>Privacy</h1>
+    <p class="standfirst">Your videos, photos, music and projects stay on your Mac. ClipDiary shares
+      usage data only if you say yes.</p>
+
+    <h2>What the app may send, if you agree</h2>
+    <p>ClipDiary asks once whether it may share anonymous usage data. Until you choose
+      <b>Share</b>, it sends none. The data shows whether people come back to the app and which
+      features they use, and that is all it is used for. If you agree, it sends:</p>
+    <ul class="plain">
+      <li><b>That the app was used today</b>, at most once a day, with the number of days you have
+        used it since you agreed.</li>
+      <li><b>A rough picture of the open project:</b> the number of clips and of source folders as a
+        range, such as “50-199”, and whether it uses music, cards, captions or crops.</li>
+      <li><b>That a feature was used</b>, at most once a day each: adding clips (from source folders,
+        imported files, a 1SE video or a 1SE data export), saving a card, adding music, opening the
+        Soundtrack window or the timeline, and watching a preview.</li>
+      <li><b>That a project was created, or a video exported or failed to export.</b> For an export:
+        whether it covered a month, a year, everything or a custom range, the number of clips as a
+        range, and whether it had a cover or ending card.</li>
+      <li><b>With each of these:</b> the ClipDiary version, the macOS version, and a random number
+        made up for this install. The number is not derived from you or your Mac.</li>
+    </ul>
+
+    <h2>What it never sends</h2>
+    <p>Your videos, photos or music. File, folder, project or card names. The dates of your clips.
+      Captions or anything else you type. Your name, email address or location.</p>
+
+    <h2>How to stop</h2>
+    <p>Open the <b>ClipDiary</b> menu and untick <b>Share Anonymous Usage Data</b>. The app stops
+      sending and deletes the random number. Data already sent can no longer be connected to
+      your install after that.</p>
+
+    <h2>Who receives it</h2>
+    <p>The data goes to <a href="https://telemetrydeck.com/privacy">TelemetryDeck</a>, an analytics
+      service based in Germany, which stores it for ClipDiary. TelemetryDeck says it does not store
+      IP addresses. The data is not sold, used for advertising or shared with anyone else. It is
+      kept for as long as it helps to improve ClipDiary, and then deleted.</p>
+
+    <h2>Updates and this website</h2>
+    <p>The app downloads updates from this website and GitHub, which see your IP address as any
+      website does. To turn off the automatic check, untick <b>Automatically Check for Updates</b>
+      in the ClipDiary menu. This website counts visits and download clicks with
+      <a href="https://www.goatcounter.com/">GoatCounter</a>, which uses no cookies.</p>
+
+    <h2>Questions</h2>
+    <p>Write to <a href="mailto:support@clipdiary.app">support@clipdiary.app</a>. ClipDiary is made by
+      Alejandro Marcu, and you can read
+      <a href="https://github.com/alejandromarcu/ClipDiary/blob/main/ClipDiary/Telemetry.swift">the
+      code that sends the data</a>. If this page changes, the date below changes too.</p>
+    <p>Last updated: December 25, 2026.</p>
+  </div>
+</article>
+</main>
+
+<footer>
+  <div class="foot-inner">
+    <div>© <span id="year"></span> Alejandro Marcu · ClipDiary</div>
+    <div class="foot-links">
+      <a href="../">Home</a>
+      <a href="https://github.com/alejandromarcu/ClipDiary">GitHub</a>
+      <a href="https://github.com/alejandromarcu/ClipDiary/issues">Report an issue</a>
+      <a href="mailto:support@clipdiary.app">Contact</a>
+    </div>
+  </div>
+</footer>
+
+<script>document.getElementById("year").textContent = new Date().getFullYear();</script>
+</body>
+</html>

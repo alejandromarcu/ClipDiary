@@ -7,6 +7,16 @@ The format loosely follows [Keep a Changelog](https://keepachangelog.com/),
 and versions follow [Semantic Versioning](https://semver.org/)
 (`MAJOR.MINOR.PATCH`).
 
+## [1.39.0] - 2026-12-25
+
+- **ClipDiary asks once whether it may share anonymous usage data**, so it's
+  possible to know if people come back and which features they use. Nothing is
+  sent unless you choose **Share**. If you do, it sends things like "a video
+  was exported" and a rough number of clips, never your videos, photos, music,
+  file names, dates or captions. Change your mind at any time with **Share
+  Anonymous Usage Data** in the ClipDiary menu. The full list is at
+  [clipdiary.app/privacy](https://clipdiary.app/privacy/).
+
 ## [1.38.0] - 2026-12-25
 
 - **ClipDiary now checks for updates by itself**, when you open it and then

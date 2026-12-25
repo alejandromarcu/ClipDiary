@@ -36,6 +36,17 @@ Deliberate improvements over 1SE:
   or copying a clip into a project outside that folder asks first, Cancel by
   default. Production never asks. Also `isRunningTests` (the store opens no
   project in a test host). Avoid `#if DEBUG` elsewhere; add a property here.
+- `Telemetry.swift` — opt-in usage statistics (`Telemetry.shared.record(.event)`),
+  sent to TelemetryDeck's HTTP API, no SDK. **Nothing is sent and no install ID
+  exists until the user says yes** to the one-time question (Apple's developer
+  agreement 3.3.3 requires prior consent); the app menu's "Share Anonymous
+  Usage Data" toggles it, and off deletes the ID. Most events are sent at most
+  once a day; counts leave only as ranges (`bucket`). Never add names, paths,
+  dates or typed text. **A new event or field must also go in
+  `docs/privacy/index.html`**, and `TelemetryTests` pins the field list. The
+  `CLIPDIARY_TELEMETRY_APP_ID`/`_NAMESPACE` build settings hold the (public)
+  IDs; an empty app ID turns all of it off, question included. ClipDiary Dev
+  sends with `isTestMode`; unit tests never send.
 - `Models.swift` — `Clip` struct (id, fileName, date, inSeconds, outSeconds,
   durationSeconds, createdAt, kind, crop, cardID, sourcePath, sourceHash,
   sourceBytes, audio, musicLevel) + date/time helpers. (`id` is a random `UUID`, not a content
@@ -662,7 +673,7 @@ CLI tools the workflow downloads are pinned to the same version through
 for Updates" app-menu items). Automatic checks are on by default
 (`SUEnableAutomaticChecks` in `ClipDiary/Info.plist`): at launch when the last
 check is over a day old, then daily. A user's own stored choice wins.
-Because the app is sandboxed **with no outgoing-network entitlement**, Sparkle
+Because the app is sandboxed, Sparkle
 runs through its XPC services: `SUEnableInstallerLauncherService` +
 `SUEnableDownloaderService` in `ClipDiary/Info.plist` (a small plist merged
 into the Xcode-generated one; it also holds `SUFeedURL` — filled from the

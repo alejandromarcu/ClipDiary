@@ -56,6 +56,11 @@ struct ContentView: View {
         // Restore the last-viewed month for the open project, and follow along
         // when the project changes. Saving happens on every navigation below.
         .onAppear { restoreDisplayedMonth() }
+        // Usage statistics (opt-in): the one-time question, then "used today",
+        // re-checked on every return to the app since it can stay open for days.
+        .onAppear { Telemetry.shared.askIfNeeded { recordActiveDay() } }
+        .onReceive(NotificationCenter.default.publisher(
+            for: NSApplication.didBecomeActiveNotification)) { _ in recordActiveDay() }
         .onChange(of: store.currentProjectURL) { _, _ in restoreDisplayedMonth() }
         .onChange(of: displayedMonth) { _, newValue in
             guard store.hasProject, store.settings.lastViewedMonth != newValue else { return }
@@ -64,6 +69,7 @@ struct ContentView: View {
         // Returning from the timeline, land the calendar on the month the
         // timeline was scrolled to, so the view toggle keeps your place.
         .onChange(of: viewMode) { oldMode, _ in
+            if viewMode == .timeline { Telemetry.shared.record(.timelineOpened) }
             if oldMode == .timeline, let top = timelineTopDay {
                 displayedMonth = top.dayKey
             }
@@ -79,6 +85,10 @@ struct ContentView: View {
         } message: {
             Text(store.lastError ?? "")
         }
+    }
+
+    private func recordActiveDay() {
+        Telemetry.shared.record(.dayActive(store.telemetrySummary))
     }
 
     private var calendarBody: some View {
@@ -190,6 +200,7 @@ struct ContentView: View {
             case .media:
                 Task {
                     for url in urls { await store.importMedia(from: url) }
+                    Telemetry.shared.record(.clipsAdded(.importedFiles))
                 }
             case .mash:
                 if let url = urls.first {
@@ -2281,6 +2292,9 @@ struct RenderSheet: View {
                     Task { @MainActor in progress = value }
                 }
                 isExporting = false
+                Telemetry.shared.record(.videoExported(
+                    range: range.kindName, clips: clips.count,
+                    usesCards: leading != nil || trailing != nil))
                 NSWorkspace.shared.activateFileViewerSelecting([url])
                 dismiss()
             } catch is CancellationError {
@@ -2289,6 +2303,7 @@ struct RenderSheet: View {
                 isExporting = false
             } catch {
                 isExporting = false
+                Telemetry.shared.record(.exportFailed)
                 errorMessage = error.localizedDescription
             }
         }
@@ -2538,6 +2553,7 @@ struct PreviewWindow: View {
             let player = AVPlayer(playerItem: item)
             self.built = built
             self.player = player
+            Telemetry.shared.record(.previewWatched)
 
             // Track which clip is playing so the date stamp and caption follow
             // along, fading the stamp in step with that clip's transition (the

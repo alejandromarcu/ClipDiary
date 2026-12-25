@@ -30,6 +30,7 @@ struct ClipDiaryApp: App {
                     CheckForUpdatesButton(updater: updaterController.updater)
                     AutomaticUpdateChecksToggle(updater: updaterController.updater)
                 }
+                if Telemetry.shared.isAvailable { ShareUsageDataToggle() }
             }
             CommandGroup(replacing: .newItem) {
                 Button("New Project…") { presentNewProjectPanel(store: store) }
@@ -151,6 +152,17 @@ private struct AutomaticUpdateChecksToggle: View {
             get: { isOn },
             set: { updater.automaticallyChecksForUpdates = $0 }))
             .onReceive(updater.publisher(for: \.automaticallyChecksForUpdates)) { isOn = $0 }
+    }
+}
+
+/// App-menu "Share Anonymous Usage Data" checkmark (see `Telemetry`).
+private struct ShareUsageDataToggle: View {
+    @ObservedObject private var telemetry = Telemetry.shared
+
+    var body: some View {
+        Toggle("Share Anonymous Usage Data", isOn: Binding(
+            get: { telemetry.consent == true },
+            set: { telemetry.setConsent($0) }))
     }
 }
 

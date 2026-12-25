@@ -379,6 +379,7 @@ struct DataExportImportSheet: View {
                     phase = .importing(done: done, total: total, title: title)
                 }
             }
+            Telemetry.shared.record(.clipsAdded(.oneSEDataExport))
             phase = .done(count: project.clipCount, title: project.title)
         }
     }
