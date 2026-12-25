@@ -249,6 +249,8 @@ final class Telemetry: ObservableObject {
         var request = URLRequest(url: config.url, timeoutInterval: 20)
         request.httpMethod = "POST"
         request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        // URLSession would otherwise add the user's preferred languages.
+        request.setValue("en", forHTTPHeaderField: "Accept-Language")
         request.httpBody = data
         return request
     }

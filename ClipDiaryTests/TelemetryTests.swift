@@ -71,6 +71,7 @@ final class TelemetryTests: XCTestCase {
         let request = try XCTUnwrap(sent.first)
         XCTAssertEqual(request.url?.absoluteString, "https://nom.telemetrydeck.com/v2/namespace/clip/")
         XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Accept-Language"), "en")
         let event = try body(request)
         XCTAssertEqual(Set(event.keys), ["appID", "clientUser", "type", "isTestMode", "payload"])
         XCTAssertEqual(event["type"] as? String, "App.dayActive")
