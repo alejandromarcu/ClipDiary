@@ -163,6 +163,16 @@ enum RenderRange: Codable, Hashable {
         }
     }
 
+    /// Which kind of range this is, without its dates (usage statistics).
+    var kindName: String {
+        switch self {
+        case .month: return "month"
+        case .year: return "year"
+        case .all: return "all"
+        case .custom: return "custom"
+        }
+    }
+
     /// Human-readable label for titles and summaries, e.g. "June 2026", "2026",
     /// "All clips", "Jan 1, 2026 – Mar 31, 2026".
     var label: String {

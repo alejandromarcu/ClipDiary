@@ -107,6 +107,16 @@ final class LibraryStore: ObservableObject {
     var currentProjectName: String? { currentProjectURL?.lastPathComponent }
     var hasProject: Bool { currentProjectURL != nil }
 
+    /// What the opt-in usage statistics may say about the open project.
+    var telemetrySummary: Telemetry.ProjectSummary? {
+        guard hasProject else { return nil }
+        return .init(clips: clips.count, sourceFolders: sourceFolders.count,
+                     usesMusic: clips.contains { $0.audio != nil },
+                     usesCards: !cards.isEmpty,
+                     usesCaptions: clips.contains { !$0.caption.isEmpty },
+                     usesCrop: clips.contains { $0.crop != nil })
+    }
+
     init() {
         // A unit-test host starts with no project open (see AppEnvironment).
         if !AppEnvironment.isRunningTests { restoreLastProject() }
@@ -203,6 +213,7 @@ final class LibraryStore: ObservableObject {
             return
         }
         openProject(at: url)
+        if currentProjectURL == url { Telemetry.shared.record(.projectCreated) }
     }
 
     /// Opens an existing project directory (e.g. picked in the open panel).
@@ -1070,6 +1081,7 @@ final class LibraryStore: ObservableObject {
         }
         clips.append(clip)
         save()
+        Telemetry.shared.record(.clipsAdded(.sourceFolders))
         // Remember a photo's duration so the next photo reviewed defaults to it.
         if clip.kind == .photo, settings.lastPhotoDuration != clip.durationSeconds {
             updateSettings { $0.lastPhotoDuration = clip.durationSeconds }
@@ -1611,6 +1623,7 @@ final class LibraryStore: ObservableObject {
             lastError = "Could not save card “\(doc.name)”: \(error.localizedDescription)"
             return
         }
+        Telemetry.shared.record(.cardSaved)
         if let idx = cards.firstIndex(where: { $0.id == doc.id }) {
             cards[idx] = doc
         } else {

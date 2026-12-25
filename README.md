@@ -31,7 +31,8 @@ Deliberate differences from 1SE:
 - **Clips can be any length.** No ~10 second ceiling, and a day can hold several.
 - **Trim both ends.** Drag in- and out-points along a filmstrip instead of
   picking a start time plus a fixed duration.
-- **No accounts, no cloud, no telemetry.** A project is a plain folder you chose.
+- **No accounts, no cloud.** A project is a plain folder you chose. Anonymous usage
+  counts are shared [only if you say yes](https://clipdiary.app/privacy/).
 
 ## Features
 

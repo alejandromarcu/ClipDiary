@@ -7,6 +7,13 @@
 	     CLIPDIARY_ENVIRONMENT build setting; read by AppEnvironment.swift. -->
 	<key>ClipDiaryEnvironment</key>
 	<string>$(CLIPDIARY_ENVIRONMENT)</string>
+	<!-- TelemetryDeck app ID and (optional) namespace for the opt-in usage
+	     statistics, from the CLIPDIARY_TELEMETRY_* build settings. Not
+	     secrets. An empty app ID turns telemetry off; see Telemetry.swift. -->
+	<key>ClipDiaryTelemetryAppID</key>
+	<string>$(CLIPDIARY_TELEMETRY_APP_ID)</string>
+	<key>ClipDiaryTelemetryNamespace</key>
+	<string>$(CLIPDIARY_TELEMETRY_NAMESPACE)</string>
 	<!-- Sparkle's update feed. Empty in Debug (CLIPDIARY_SPARKLE_FEED_URL), so
 	     ClipDiary Dev has nowhere to look for production updates even if an
 	     updater were ever started in it. -->

@@ -226,6 +226,7 @@ struct ClipMusicLane: View {
         let track = AudioTrack(fileName: name, displayName: url.deletingPathExtension().lastPathComponent,
                                endClipID: clip.id,
                                fileDurationSeconds: store.measuredAudioDuration(ofFileNamed: name))
+        Telemetry.shared.record(.musicAdded)
         if isReview {
             draftAudio = track
             if draftLevel == .off { draftLevel = .full }

@@ -596,6 +596,7 @@ struct MashImportSheet: View {
                                            showsDateOverlay: false)
                     phase = .importing(done: i + 1, total: segments.count)
                 }
+                Telemetry.shared.record(.clipsAdded(.oneSEVideo))
                 dismiss()
             } catch {
                 phase = .failed(error.localizedDescription)
