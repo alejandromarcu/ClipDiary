@@ -4,15 +4,15 @@
     <title>ClipDiary</title>
     <link>https://clipdiary.app/</link>
     <item>
-      <title>1.37.0</title>
-      <pubDate>Tue, 22 Dec 2026 01:54:00 +0000</pubDate>
-      <sparkle:version>1.37.0</sparkle:version>
-      <sparkle:shortVersionString>1.37.0</sparkle:shortVersionString>
+      <title>1.37.1</title>
+      <pubDate>Fri, 25 Dec 2026 07:56:25 +0000</pubDate>
+      <sparkle:version>1.37.1</sparkle:version>
+      <sparkle:shortVersionString>1.37.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
-      <sparkle:releaseNotesLink>https://github.com/alejandromarcu/ClipDiary/releases/tag/v1.37.0</sparkle:releaseNotesLink>
+      <sparkle:releaseNotesLink>https://github.com/alejandromarcu/ClipDiary/releases/tag/v1.37.1</sparkle:releaseNotesLink>
       <enclosure
-        url="https://github.com/alejandromarcu/ClipDiary/releases/download/v1.37.0/ClipDiary.dmg"
-        sparkle:edSignature="JVKZESIeN6rFmE+8BatkbfypC1EyFkdubAaqezYk4cgrqVsgDx5XxBZ7gIz9tADCcujisoYr5wIkb7c3d75/AQ==" length="5030078"
+        url="https://github.com/alejandromarcu/ClipDiary/releases/download/v1.37.1/ClipDiary.dmg"
+        sparkle:edSignature="pAR9QeMzx9HXsq5InPyGbuC1fehfX7iB9wxhUr0CAokfyB+xQnNbj6LZUrHapqIZncewMMw9iV+FGWT2P/3RCA==" length="5031795"
         type="application/octet-stream"/>
     </item>
   </channel>
