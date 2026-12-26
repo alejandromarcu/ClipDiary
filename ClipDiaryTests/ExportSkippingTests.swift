@@ -138,17 +138,22 @@ final class ExportSkippingTests: XCTestCase {
     /// Zeroes the media data but leaves the headers alone.
     private func corruptFrames(of url: URL) throws {
         var data = try Data(contentsOf: url)
+        func integer(at start: Int, bytes: Int) -> Int {
+            data[start..<start + bytes].reduce(0) { $0 << 8 | Int($1) }
+        }
         var offset = 0
-        while offset + 8 <= data.count {
-            let length = data[offset..<offset + 4].reduce(0) { $0 << 8 | Int($1) }
+        while offset + 16 <= data.count {
+            // A length of 1 means the real one is 64-bit, after the type.
+            var length = integer(at: offset, bytes: 4)
+            if length == 1 { length = integer(at: offset + 8, bytes: 8) }
+            let end = length == 0 ? data.count : offset + length
+            guard length == 0 || length >= 8, end <= data.count else { break }
             if data[offset + 4..<offset + 8] == Data("mdat".utf8) {
-                let end = length > 8 ? offset + length : data.count
                 data.replaceSubrange(offset + 16..<end, with: Data(count: end - offset - 16))
                 try data.write(to: url)
                 return
             }
-            guard length >= 8 else { break }
-            offset += length
+            offset = end
         }
         XCTFail("no mdat atom found")
     }

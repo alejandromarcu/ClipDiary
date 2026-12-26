@@ -540,6 +540,10 @@ struct Exporter {
         if let trailing { try await insertBookend(trailing, name: "ending") }
 
         guard cursor > .zero else { throw ExportError.noClips }
+
+        // An export session refuses a composition with an empty audio track
+        // (-11838 "Operation Stopped"), so silent clips alone need it gone.
+        if let audioTrack, audioTrack.segments.isEmpty { composition.removeTrack(audioTrack) }
         let totalDuration = cursor
 
         // The render's edge fades, recorded (in local seconds) when the fade

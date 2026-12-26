@@ -18,6 +18,7 @@ and versions follow [Semantic Versioning](https://semver.org/)
   failed: Cannot Open".
 - The preview also leaves out clips it can't read, and says so, instead of
   not opening.
+- Exporting a video made only of silent clips no longer fails.
 
 ## [1.39.0] - 2026-12-25
 
