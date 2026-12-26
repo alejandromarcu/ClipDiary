@@ -122,6 +122,18 @@ final class LibraryStore: ObservableObject {
         if !AppEnvironment.isRunningTests { restoreLastProject() }
     }
 
+    /// For tests: a store over media already in `url`'s project folders. It
+    /// has no `clips.json`, so nothing is saved, and it isn't remembered as the
+    /// last project.
+    init(unsavedProjectAt url: URL, clips: [Clip]) {
+        currentProjectURL = url
+        clipsDir = url.appendingPathComponent("Clips", isDirectory: true)
+        audioDir = url.appendingPathComponent("Audio", isDirectory: true)
+        cardsDir = url.appendingPathComponent("Cards", isDirectory: true)
+        thumbnailsDir = url.appendingPathComponent("Thumbnails", isDirectory: true)
+        self.clips = clips
+    }
+
     func fileURL(for clip: Clip) -> URL {
         clipsDir.appendingPathComponent(clip.fileName)
     }

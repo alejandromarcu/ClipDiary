@@ -7,13 +7,14 @@ import QuartzCore
 enum ExportError: LocalizedError {
     case noClips
     case noVideoTrack(String)
-    case sessionFailed(String)
+    /// `underlying` is the system error behind it, when there is one.
+    case sessionFailed(String, underlying: Error? = nil)
 
     var errorDescription: String? {
         switch self {
         case .noClips: return "There are no clips to export."
         case .noVideoTrack(let name): return "No video track found in \(name)."
-        case .sessionFailed(let reason): return "Export failed: \(reason)"
+        case .sessionFailed(let reason, _): return "Export failed: \(reason)"
         }
     }
 }
@@ -52,11 +53,20 @@ struct MonthComposition {
     /// them in via Core Animation; the preview window draws them itself
     /// (the animation tool only works with export sessions, not AVPlayer).
     let dateOverlays: [DateOverlay]
+    /// Clips left out because their media couldn't be read, in play order.
+    let skippedClips: [SkippedClip]
     let tempDir: URL
 
     func cleanUp() {
         try? FileManager.default.removeItem(at: tempDir)
     }
+}
+
+/// How far along `Exporter.exportMovie` is.
+enum ExportProgress {
+    case saving(Double)
+    /// The render failed; testing each video alone to find the culprits.
+    case checkingClips(Double)
 }
 
 struct Exporter {
@@ -68,6 +78,13 @@ struct Exporter {
 
     /// Stitches the trimmed clips (in order) into a single MP4 at `outputURL`.
     /// Every clip is aspect-fit into `renderSize` (letterboxed if needed).
+    ///
+    /// Clips whose media can't be read are left out and returned, so one bad
+    /// file doesn't cost the user the whole video. Some only fail while
+    /// rendering, and AVFoundation doesn't say which clip it choked on — so
+    /// when the render fails, each video is exported alone to find the
+    /// culprits, and the movie is rendered once more without them. Throws an
+    /// `ExportFailure` when that doesn't explain the failure or leaves nothing.
     static func exportMovie(
         clips: [Clip],
         store: LibraryStore,
@@ -78,15 +95,78 @@ struct Exporter {
         creationDate: Date? = nil,
         leading: Bookend? = nil,
         trailing: Bookend? = nil,
-        progress: @escaping @Sendable (Double) -> Void
-    ) async throws {
-        let built = try await buildComposition(
-            clips: clips, store: store, renderSize: renderSize,
-            fadeInSeconds: fadeInSeconds, fadeOutSeconds: fadeOutSeconds,
-            leading: leading, trailing: trailing
-        )
-        defer { built.cleanUp() }
+        progress: @escaping @Sendable (ExportProgress) -> Void
+    ) async throws -> [SkippedClip] {
+        func render(skipping known: [SkippedClip]) async throws -> [SkippedClip] {
+            let built = try await buildComposition(
+                clips: clips, store: store, renderSize: renderSize,
+                fadeInSeconds: fadeInSeconds, fadeOutSeconds: fadeOutSeconds,
+                leading: leading, trailing: trailing, skipping: known
+            )
+            defer { built.cleanUp() }
+            do {
+                try await runSession(built, outputURL: outputURL, renderSize: renderSize,
+                                     creationDate: creationDate) { progress(.saving($0)) }
+            } catch {
+                try Task.checkCancellation()
+                throw RenderError(underlying: error, skipped: built.skippedClips)
+            }
+            return built.skippedClips
+        }
 
+        let skipped: [SkippedClip]
+        do {
+            do {
+                skipped = try await render(skipping: [])
+            } catch let first as RenderError {
+                // A full disk is no clip's fault.
+                if ErrorDetails.isOutOfSpace(first.underlying) { throw first.underlying }
+                let known = Set(first.skipped.map(\.id))
+                let candidates = clips.filter { !known.contains($0.id) }
+                let bad = try await findUnrenderableClips(
+                    in: candidates, store: store, renderSize: renderSize
+                ) { progress(.checkingClips($0)) }
+                guard !bad.isEmpty, bad.count < candidates.count else {
+                    throw ExportFailure(details: ErrorDetails(first.underlying),
+                                        skipped: first.skipped + bad, testedClips: true)
+                }
+                progress(.saving(0))
+                do {
+                    skipped = try await render(skipping: first.skipped + bad)
+                } catch let second as RenderError {
+                    throw ExportFailure(details: ErrorDetails(second.underlying),
+                                        skipped: second.skipped, testedClips: true)
+                }
+            }
+        } catch let error where !(error is CancellationError || error is ExportFailure) {
+            try Task.checkCancellation()
+            throw ExportFailure(details: ErrorDetails(error))
+        }
+        progress(.saving(1))
+
+        // AVAssetExportSession stamps the movie/track header atoms with the
+        // wall-clock export time, which is what tools (and Photos) report as
+        // the "Create Date" — `session.metadata` can't override it. So rewrite
+        // those atoms in the finished file to the requested capture date.
+        if let creationDate { stampHeaderDates(in: outputURL, to: creationDate) }
+        return skipped
+    }
+
+    /// The final render (not the composition build) failed.
+    private struct RenderError: Error {
+        let underlying: Error
+        /// What the build had already left out.
+        let skipped: [SkippedClip]
+    }
+
+    /// Runs the export session for a built composition, polling `progress`.
+    private static func runSession(
+        _ built: MonthComposition,
+        outputURL: URL,
+        renderSize: CGSize,
+        creationDate: Date? = nil,
+        progress: @escaping @Sendable (Double) -> Void = { _ in }
+    ) async throws {
         guard let session = AVAssetExportSession(
             asset: built.composition, presetName: AVAssetExportPresetHighestQuality
         ) else { throw ExportError.sessionFailed("Could not create export session.") }
@@ -121,16 +201,47 @@ struct Exporter {
 
         if session.status == .cancelled { throw CancellationError() }
         if session.status != .completed {
-            let reason = session.error?.localizedDescription ?? "Unknown error."
-            throw ExportError.sessionFailed(reason)
+            throw ExportError.sessionFailed(
+                session.error?.localizedDescription ?? "Unknown error.",
+                underlying: session.error
+            )
         }
-        progress(1.0)
+    }
 
-        // AVAssetExportSession stamps the movie/track header atoms with the
-        // wall-clock export time, which is what tools (and Photos) report as
-        // the "Create Date" — `session.metadata` can't override it. So rewrite
-        // those atoms in the finished file to the requested capture date.
-        if let creationDate { stampHeaderDates(in: outputURL, to: creationDate) }
+    /// Exports each video on its own, exactly as the movie would render it but
+    /// without music (a bad song must not be blamed on the clips under it), and
+    /// returns the ones that fail. Photos and cards are skipped: their segments
+    /// were already written, and so checked, by the composition build.
+    private static func findUnrenderableClips(
+        in clips: [Clip],
+        store: LibraryStore,
+        renderSize: CGSize,
+        progress: (Double) -> Void
+    ) async throws -> [SkippedClip] {
+        let videos = clips.filter { $0.kind == .video }
+        let probeURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ClipDiaryProbe-\(UUID().uuidString).mp4")
+        defer { try? FileManager.default.removeItem(at: probeURL) }
+
+        var bad: [SkippedClip] = []
+        for (index, clip) in videos.enumerated() {
+            try Task.checkCancellation()
+            progress(Double(index) / Double(videos.count))
+            do {
+                let built = try await buildComposition(
+                    clips: [clip], store: store, renderSize: renderSize, includeMusic: false
+                )
+                defer { built.cleanUp() }
+                try await runSession(built, outputURL: probeURL, renderSize: renderSize)
+            } catch ExportError.noClips {
+                continue   // trimmed to nothing: never part of the movie
+            } catch {
+                try Task.checkCancellation()
+                if ErrorDetails.isOutOfSpace(error) { throw error }
+                bad.append(await SkippedClip(clip: clip, url: store.fileURL(for: clip), error: error))
+            }
+        }
+        return bad
     }
 
     /// Builds the month composition without exporting it, for in-app preview
@@ -139,6 +250,10 @@ struct Exporter {
     /// fraction of clips processed (photo segments are rendered in this pass,
     /// which is what makes a build take a while) so the preview window can show
     /// a progress bar instead of a blank frame.
+    ///
+    /// A clip whose media can't be read is left out and listed in the result's
+    /// `skippedClips`, along with the ones in `skipping` (already known to be
+    /// bad); it throws only when no clip is left.
     static func buildComposition(
         clips: [Clip],
         store: LibraryStore,
@@ -147,6 +262,8 @@ struct Exporter {
         fadeOutSeconds: Double? = nil,
         leading: Bookend? = nil,
         trailing: Bookend? = nil,
+        skipping: [SkippedClip] = [],
+        includeMusic: Bool = true,
         buildProgress: @escaping @Sendable (Double) -> Void = { _ in }
     ) async throws -> MonthComposition {
         guard !clips.isEmpty else { throw ExportError.noClips }
@@ -181,6 +298,8 @@ struct Exporter {
         // ending card with its own fade-out), so the ending-fade below
         // doesn't ramp the same segment a second time.
         var lastSegmentFadedOut = false
+        let knownBad = Dictionary(skipping.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var skipped: [SkippedClip] = []
         // Whether any clip contributed audio (an all-photos month has none, so
         // there's nothing for the ending fade's volume ramp to act on).
         var insertedAudio = false
@@ -228,7 +347,7 @@ struct Exporter {
         }
         let (audioPlacements, globalStartByID): ([AudioPlacement], [UUID: Double]) = await MainActor.run {
             let layout = store.timelineLayout()
-            let placements = layout.tracks
+            let placements = (includeMusic ? layout.tracks : [])
                 .filter { $0.end > $0.start }   // a fully-covered span plays nothing
                 .map { AudioPlacement(url: store.audioURL(for: $0.track),
                                       audibleStartGlobal: $0.start,
@@ -297,37 +416,56 @@ struct Exporter {
             // rather than fail the whole export.
             if clip.isCard && cardImage == nil { continue }
 
-            let assetURL: URL
-            if clip.kind == .photo {
-                assetURL = try await renderPhotoSegment(
-                    clip: clip, photoURL: url, cardImage: cardImage,
-                    renderSize: renderSize, in: tempDir, index: index
-                )
-            } else {
-                assetURL = url
+            if let bad = knownBad[clip.id] {
+                skipped.append(bad)
+                continue
             }
 
-            let asset = AVURLAsset(url: assetURL)
-            guard let srcVideo = try await asset.loadTracks(withMediaType: .video).first else {
-                throw ExportError.noVideoTrack(clip.fileName)
-            }
-
+            // Everything that can fail on a bad file happens here, with the
+            // insert last, so a skipped clip leaves no trace in the composition.
             let range: CMTimeRange
-            if clip.kind == .photo {
-                // The rendered segment is exactly the chosen display duration.
-                range = CMTimeRange(start: .zero, duration: try await asset.load(.duration))
-            } else {
-                let inTime = CMTime(seconds: clip.inSeconds, preferredTimescale: 600)
-                let outTime = CMTime(seconds: clip.outSeconds, preferredTimescale: 600)
-                range = CMTimeRange(start: inTime, end: outTime)
-            }
-            guard range.duration > .zero else { continue }
+            let srcAudio: AVAssetTrack?
+            let naturalSize: CGSize
+            let preferred: CGAffineTransform
+            do {
+                let assetURL: URL
+                if clip.kind == .photo {
+                    assetURL = try await renderPhotoSegment(
+                        clip: clip, photoURL: url, cardImage: cardImage,
+                        renderSize: renderSize, in: tempDir, index: index
+                    )
+                } else {
+                    assetURL = url
+                }
 
-            try videoTrack.insertTimeRange(range, of: srcVideo, at: cursor)
+                let asset = AVURLAsset(url: assetURL)
+                guard let srcVideo = try await asset.loadTracks(withMediaType: .video).first else {
+                    throw ExportError.noVideoTrack(clip.fileName)
+                }
+                if clip.kind == .photo {
+                    // The rendered segment is exactly the chosen display duration.
+                    range = CMTimeRange(start: .zero, duration: try await asset.load(.duration))
+                } else {
+                    let inTime = CMTime(seconds: clip.inSeconds, preferredTimescale: 600)
+                    let outTime = CMTime(seconds: clip.outSeconds, preferredTimescale: 600)
+                    range = CMTimeRange(start: inTime, end: outTime)
+                }
+                guard range.duration > .zero else { continue }
+
+                srcAudio = try await asset.loadTracks(withMediaType: .audio).first
+                naturalSize = try await srcVideo.load(.naturalSize)
+                preferred = try await srcVideo.load(.preferredTransform)
+                try videoTrack.insertTimeRange(range, of: srcVideo, at: cursor)
+            } catch {
+                try Task.checkCancellation()
+                // A full disk (photo segments are written here) is no clip's fault.
+                if ErrorDetails.isOutOfSpace(error) { throw error }
+                skipped.append(await SkippedClip(clip: clip, url: url, error: error))
+                continue
+            }
 
             var clipHasAudio = false
-            if let audioTrack,
-               let srcAudio = try await asset.loadTracks(withMediaType: .audio).first {
+            if let audioTrack, let srcAudio {
                 try? audioTrack.insertTimeRange(range, of: srcAudio, at: cursor)
                 insertedAudio = true
                 clipHasAudio = true
@@ -336,8 +474,6 @@ struct Exporter {
             // Aspect-fit transform for this segment. Videos can carry a crop
             // (zoom into a sub-rectangle); photos and cards already baked any
             // crop into their rendered image, so the segment is fit whole.
-            let naturalSize = try await srcVideo.load(.naturalSize)
-            let preferred = try await srcVideo.load(.preferredTransform)
             let transform = Self.aspectFitTransform(
                 naturalSize: naturalSize, preferred: preferred, renderSize: renderSize,
                 crop: clip.kind == .video ? clip.crop : nil
@@ -397,6 +533,10 @@ struct Exporter {
         }
 
         buildProgress(1)
+        // Without this, a cover or ending card alone would pass for a video.
+        if segmentByClipID.isEmpty, let first = skipped.first {
+            throw ExportFailure(details: first.error, skipped: skipped)
+        }
         if let trailing { try await insertBookend(trailing, name: "ending") }
 
         guard cursor > .zero else { throw ExportError.noClips }
@@ -674,6 +814,7 @@ struct Exporter {
             videoComposition: videoComposition,
             audioMix: audioMix,
             dateOverlays: overlays,
+            skippedClips: skipped,
             tempDir: tempDir
         )
     }
@@ -1058,7 +1199,7 @@ struct Exporter {
         } else {
             let maxPixel = Int(max(renderSize.width, renderSize.height)) * 2
             guard let oriented = loadOrientedCGImage(from: photoURL, maxPixel: maxPixel) else {
-                throw ExportError.sessionFailed("Could not read photo \(clip.fileName).")
+                throw ExportError.sessionFailed("The photo couldn’t be read.")
             }
             image = clip.crop.map { croppedImage(oriented, to: $0) } ?? oriented
         }
@@ -1115,7 +1256,8 @@ struct Exporter {
 
         guard writer.startWriting() else {
             throw ExportError.sessionFailed(
-                writer.error?.localizedDescription ?? "Could not write image segment."
+                writer.error?.localizedDescription ?? "Could not write image segment.",
+                underlying: writer.error
             )
         }
         writer.startSession(atSourceTime: .zero)
@@ -1143,7 +1285,8 @@ struct Exporter {
         await writer.finishWriting()
         guard writer.status == .completed else {
             throw ExportError.sessionFailed(
-                writer.error?.localizedDescription ?? "Could not write image segment."
+                writer.error?.localizedDescription ?? "Could not write image segment.",
+                underlying: writer.error
             )
         }
         return outputURL

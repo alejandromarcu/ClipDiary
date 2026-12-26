@@ -7,6 +7,18 @@ The format loosely follows [Keep a Changelog](https://keepachangelog.com/),
 and versions follow [Semantic Versioning](https://semver.org/)
 (`MAJOR.MINOR.PATCH`).
 
+## [1.40.0] - 2026-12-25
+
+- **One bad clip no longer stops you from exporting your video.** If ClipDiary
+  can't read a clip, it leaves that clip out, saves the rest, and shows which
+  clips were skipped and why. The skipped clips stay in your project.
+- When clips are skipped, or an export fails, **Copy Details** and **Email
+  Details…** let you send the technical information to the developer. Nothing
+  is sent unless you send it. Before, all you saw was a message like "Export
+  failed: Cannot Open".
+- The preview also leaves out clips it can't read, and says so, instead of
+  not opening.
+
 ## [1.39.0] - 2026-12-25
 
 - **ClipDiary asks once whether it may share anonymous usage data**, so it's

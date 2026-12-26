@@ -1828,8 +1828,14 @@ struct RenderSheet: View {
     private enum BookendFade: String, Identifiable { case cover, ending; var id: String { rawValue } }
 
     @State private var isExporting = false
-    @State private var progress: Double = 0
+    @State private var progress = ExportProgress.saving(0)
     @State private var errorMessage: String?
+    /// Details behind `errorMessage`, opened with its Details… button.
+    @State private var failureReport: ExportReport?
+    /// The report on screen: a failed export's, or a saved video's skipped clips.
+    @State private var shownReport: ExportReport?
+    /// The saved video, revealed in Finder once its report is closed.
+    @State private var savedURL: URL?
     /// The running export, kept so the Cancel Export button can abort it.
     @State private var exportTask: Task<Void, Never>?
     @State private var showingProjectSettings = false
@@ -1905,13 +1911,23 @@ struct RenderSheet: View {
             .foregroundStyle(.secondary)
 
             if isExporting {
-                ProgressView(value: progress) {
-                    Text("Saving… \(Int(progress * 100))%")
+                switch progress {
+                case .saving(let value):
+                    ProgressView(value: value) { Text("Saving… \(Int(value * 100))%") }
+                case .checkingClips(let value):
+                    ProgressView(value: value) {
+                        Text("Something went wrong. Looking for the clip that caused it… \(Int(value * 100))%")
+                    }
                 }
             }
 
             if let errorMessage {
-                Text(errorMessage).foregroundStyle(.red).font(.callout)
+                HStack(alignment: .firstTextBaseline) {
+                    Text(errorMessage).foregroundStyle(.red).font(.callout)
+                    if let failureReport {
+                        Button("Details…") { shownReport = failureReport }
+                    }
+                }
             }
 
             // Pin the buttons to the bottom of the fixed-height sheet; the
@@ -1957,6 +1973,9 @@ struct RenderSheet: View {
         .onChange(of: bookends) { _, new in
             store.updateSettings { $0.setBookends(new, for: range) }
         }
+        .sheet(item: $shownReport, onDismiss: {
+            if let savedURL { finish(savedURL) }
+        }) { ExportReportView(report: $0) }
         .sheet(isPresented: $showingProjectSettings) {
             ProjectSettingsSheet()
         }
@@ -2270,7 +2289,8 @@ struct RenderSheet: View {
 
         isExporting = true
         errorMessage = nil
-        progress = 0
+        failureReport = nil
+        progress = .saving(0)
         let renderSize = store.settings.orientation.size
         let (fadeInSeconds, fadeOutSeconds) = bookendClipFades(bookends)
         let creationDate = range.exportCreationDate(clips: clips)
@@ -2283,7 +2303,7 @@ struct RenderSheet: View {
 
         exportTask = Task {
             do {
-                try await Exporter.exportMovie(
+                let skipped = try await Exporter.exportMovie(
                     clips: clips, store: store, outputURL: url,
                     renderSize: renderSize,
                     fadeInSeconds: fadeInSeconds, fadeOutSeconds: fadeOutSeconds,
@@ -2295,8 +2315,14 @@ struct RenderSheet: View {
                 Telemetry.shared.record(.videoExported(
                     range: range.kindName, clips: clips.count,
                     usesCards: leading != nil || trailing != nil))
-                NSWorkspace.shared.activateFileViewerSelecting([url])
-                dismiss()
+                if skipped.isEmpty {
+                    finish(url)
+                } else {
+                    // Finder would cover the warning, so it waits.
+                    savedURL = url
+                    shownReport = ExportReport(skipped: skipped, rangeLabel: range.label,
+                                               clipCount: clips.count)
+                }
             } catch is CancellationError {
                 // User hit Cancel Export: clean up the partial file, no error.
                 try? FileManager.default.removeItem(at: url)
@@ -2305,8 +2331,17 @@ struct RenderSheet: View {
                 isExporting = false
                 Telemetry.shared.record(.exportFailed)
                 errorMessage = error.localizedDescription
+                if let failure = error as? ExportFailure {
+                    failureReport = ExportReport(failure: failure, skipped: failure.skipped,
+                                                 rangeLabel: range.label, clipCount: clips.count)
+                }
             }
         }
+    }
+
+    private func finish(_ url: URL) {
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+        dismiss()
     }
 
     private func bookend(for id: UUID?, transition: SegmentTransition,
@@ -2428,6 +2463,7 @@ struct PreviewWindow: View {
     @State private var stampObserver: Any?
     /// The date stamp's current opacity, dimmed in step with the ending fade.
     @State private var stampOpacity: Double = 1
+    @State private var shownReport: ExportReport?
 
     var body: some View {
         VStack(spacing: 12) {
@@ -2490,7 +2526,21 @@ struct PreviewWindow: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
+            if let skipped = built?.skippedClips, !skipped.isEmpty {
+                HStack {
+                    Label(skipped.count == 1 ? "1 clip can’t be read and is left out"
+                                             : "\(skipped.count) clips can’t be read and are left out",
+                          systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                    Button("Details…") {
+                        shownReport = ExportReport(skipped: skipped, rangeLabel: range.label,
+                                                   clipCount: store.clips(in: range).count,
+                                                   isPreview: true)
+                    }
+                }
+            }
         }
+        .sheet(item: $shownReport) { ExportReportView(report: $0) }
         .padding(16)
         .frame(minWidth: 480, idealWidth: store.settings.orientation == .portrait ? 520 : 860,
                maxWidth: .infinity,
