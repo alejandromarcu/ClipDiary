@@ -4,24 +4,27 @@
     <title>ClipDiary</title>
     <link>https://clipdiary.app/</link>
     <item>
-      <title>1.39.0</title>
-      <pubDate>Fri, 25 Dec 2026 19:23:34 +0000</pubDate>
-      <sparkle:version>1.39.0</sparkle:version>
-      <sparkle:shortVersionString>1.39.0</sparkle:shortVersionString>
+      <title>1.40.0</title>
+      <pubDate>Sat, 26 Dec 2026 04:48:12 +0000</pubDate>
+      <sparkle:version>1.40.0</sparkle:version>
+      <sparkle:shortVersionString>1.40.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
       <description sparkle:format="markdown"><![CDATA[
 
-- **ClipDiary asks once whether it may share anonymous usage data**, so it's
-  possible to know if people come back and which features they use. Nothing is
-  sent unless you choose **Share**. If you do, it sends things like "a video
-  was exported" and a rough number of clips, never your videos, photos, music,
-  file names, dates or captions. Change your mind at any time with **Share
-  Anonymous Usage Data** in the ClipDiary menu. The full list is at
-  [clipdiary.app/privacy](https://clipdiary.app/privacy/).
+- **One bad clip no longer stops you from exporting your video.** If ClipDiary
+  can't read a clip, it leaves that clip out, saves the rest, and shows which
+  clips were skipped and why. The skipped clips stay in your project.
+- When clips are skipped, or an export fails, **Copy Details** and **Email
+  Details…** let you send the technical information to the developer. Nothing
+  is sent unless you send it. Before, all you saw was a message like "Export
+  failed: Cannot Open".
+- The preview also leaves out clips it can't read, and says so, instead of
+  not opening.
+- Exporting a video made only of silent clips no longer fails.
 ]]></description>
       <enclosure
-        url="https://github.com/alejandromarcu/ClipDiary/releases/download/v1.39.0/ClipDiary.dmg"
-        sparkle:edSignature="g8oK6KCDZlRX54KdU5hHV8wjdy+z7T8MlXMe6eVWGLjnXHxr07vUI+0/1s2FkeVDbOB3TsMkp1A1OJGpOjIwCw==" length="5076160"
+        url="https://github.com/alejandromarcu/ClipDiary/releases/download/v1.40.0/ClipDiary.dmg"
+        sparkle:edSignature="1RBFknuLAChEU/YxBzI5gMM7gUhsuE0m7v0DvQ46zyXmzCZviZ4owDgdJbeK6N4qzdwBCl3Zw+vzE33FbGxsAg==" length="5190640"
         type="application/octet-stream"/>
     </item>
   </channel>
