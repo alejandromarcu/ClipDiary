@@ -462,6 +462,15 @@ Deliberate improvements over 1SE:
   the fades and the `MusicLevelCurve`), folded into the same `audioMix`.
   Preview and export need no
   further work — `MonthComposition.audioMix` already flows to both.
+  **Bad clips are skipped, not fatal**: a clip that can't be read while
+  building is left out and listed in `MonthComposition.skippedClips`; when the
+  final render fails (AVFoundation doesn't say on which clip), `exportMovie`
+  exports each video alone to find the culprits and renders once more without
+  them. A full disk, or a failure no clip explains, throws `ExportFailure`.
+- `ExportReport.swift` — what the user sees and can send when clips were
+  skipped or an export failed: `ErrorDetails` (Apple's failure reason, codes and
+  underlying errors), `SkippedClip`, `ExportReport` (the plain text) and
+  `ExportReportView` (Copy Details / Email Details…; nothing is sent by itself).
 
 ## Conventions & constraints
 
